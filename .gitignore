@@ -1,0 +1,8 @@
+/.codex-data-deps/
+/impeccable/
+/data/raw/
+/.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*

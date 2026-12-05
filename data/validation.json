@@ -1,0 +1,28 @@
+{
+  "ev_snapshot_date": "2026-10-31",
+  "afdc_retrieved_date": "2026-12-01",
+  "afdc_latest_station_update_utc": "2026-12-01T04:31:48Z",
+  "population_reference_date": "2025-07-01",
+  "county_count": 39,
+  "wa_address_ev_records": 303470,
+  "evs_with_county": 303453,
+  "evs_without_county": 17,
+  "afdc_public_available_stations": 3247,
+  "afdc_reported_public_ports": 9272,
+  "county_assigned_level2_dc_fast_ports": 9257,
+  "county_assigned_level2_dc_fast_stations": 3246,
+  "statewide_evs_per_level2_dc_fast_port": 32.7809,
+  "station_county_assignment": {
+    "coordinates": 3246,
+    "registration_zip": 1
+  },
+  "unassigned_station_ids": [],
+  "unassigned_station_ports": 0,
+  "stations_missing_all_port_counts": 0,
+  "history_unmatched_counties": {
+    "rows": 0,
+    "sum_of_monthly_ev_counts": 0
+  },
+  "history_start": "2017-01-31",
+  "history_end": "2026-10-31"
+}
