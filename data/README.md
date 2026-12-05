@@ -9,6 +9,7 @@ Join the processed files on `county_fips`, a five-character Census county identi
 | `wa_county_fleet_breakdown.csv` | One row per county, model year, make, model, and EV type. Includes vehicle count, count with reported range, and their mean range. Weight group means by `range_reported_evs` when combining them. |
 | `wa_county_ev_history.csv` | One row per county and observed month. Includes registered BEVs, PHEVs, total EVs, and growth relative to the same month a year earlier where available. |
 | `wa_counties.geojson` | Washington county polygons for the dashboard map. |
+| `wa_corridor_shortlist.json` | Statewide DC fast charging feasibility shortlist, endpoint stations, and mapped gaps. |
 | `validation.json` | Snapshot dates, source totals, and unmatched-record and assignment counts. |
 
 ## Source snapshots
@@ -37,3 +38,14 @@ python build_dataset.py
 ```
 
 The build checks DOL totals against the separate source count query and reconciles AFDC station and port totals before writing the processed files.
+
+## Rebuild the corridor shortlist
+
+The corridor build uses the processed Washington county summary and station inventory, the federal corridor GeoJSON, the saved Washington AFDC response, and AFDC DC fast responses for Oregon and Idaho retrieved December 5, 2026. The named neighboring inputs are `data/raw/afdc-dc-fast-OR.json` and `data/raw/afdc-dc-fast-ID.json`. Request `fuel_type=ELEC`, `access=public`, `status=E`, and `ev_charging_level=dc_fast` for each state. [AFDC station API](https://developer.nlr.gov/docs/transportation/alt-fuel-stations-v1/all/)
+
+```powershell
+python -m pip install "shapely>=2" pyproj
+python build_corridor_shortlist.py 2026-12-05
+```
+
+Counties qualify for review if their EV-to-port ratio exceeds the statewide baseline or they have registered EVs and zero qualifying ports. The script measures gaps between stations within one straight-line mile of continuous corridor lines in UTM Zone 10N. Each gap must overlap a qualifying county by at least one route mile. It picks the longest observed gap per county and ranks up to five counties by gap length, then BEV count. A gap can cross multiple counties. The endpoint records and simplified line geometry support reference checks in the dashboard. Unbracketed corridor stretches, disconnected geometry, international coverage, and driving detours are outside the measured gaps.
