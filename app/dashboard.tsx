@@ -1,275 +1,455 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import Breakdowns from "./breakdowns";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Skeleton from "./chart-skeleton";
+import Gap from "./gap";
 import Ownership from "./ownership";
+import { RangeView, Charging } from "./breakdowns";
 import Recommendations, { type Shortlist } from "./recommendations";
-import { defaults, emptyTotals, filteredFleet, ports, ratio, summarize } from "./metrics";
-import type { County, Filters, Fleet, History, Station, Totals } from "./metrics";
-import { questions, rankCorrelation, vehicleTypes } from "./story";
+import { ChartSurface } from "./charts";
+import {
+  defaults,
+  filteredFleet,
+  summarize,
+  type County,
+  type Filters,
+  type Fleet,
+  type History,
+  type Station,
+} from "./metrics";
+import { projectName, vehicleTypes } from "./story";
 
-const number = new Intl.NumberFormat("en-US");
-const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-const palette = ["#d8e9dd", "#a5cdb8", "#65a68c", "#267c65", "#104d40"];
-const noPorts = "#afbaca";
-const tabs = [
-  { id: "overview", label: "Overview" },
-  { id: "history", label: "History" },
-  { id: "breakdowns", label: "Breakdowns" },
-  { id: "counties", label: "Counties" },
-  { id: "recommendations", label: "Build next" },
-] as const;
-type Tab = (typeof tabs)[number]["id"];
-const color = (value: number | null) => value === null ? noPorts :
-  palette[value < 15 ? 0 : value < 30 ? 1 : value < 45 ? 2 : value < 60 ? 3 : 4];
-const magnitude = (value: number) => Math.log10(value + 1);
-const displayRatio = (value: number | null) => value === null ? "No matching plugs" : decimal.format(value);
-
-function Select({ label, value, onChange, options }: {
-  label: string; value: string; onChange: (value: string) => void; options: [string, string][];
-}) {
-  const id = useId();
-  return <div className="select-field">
-    <label htmlFor={id}>{label}</label>
-    <div className="select-control">
-      <select id={id} value={value} data-filtered={Boolean(value)} onChange={event => onChange(event.target.value)}>
-        {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select>
-    </div>
-  </div>;
+const topics = [
+  {
+    name: "Charging gap",
+    tabs: ["County map", "EVs vs. plugs", "County table"],
+  },
+  {
+    name: "Ownership",
+    tabs: ["Registrations", "Vehicle mix", "Brands & models"],
+  },
+  {
+    name: "Public charging",
+    tabs: ["Charging speed", "Networks"],
+  },
+  {
+    name: "Electric range",
+    tabs: ["By brand", "By model year"],
+  },
+  {
+    name: "Build next",
+    tabs: ["Corridor map", "Evidence"],
+  },
+];
+const filterNames: Record<keyof Filters, string> = {
+  make: "Brand",
+  type: "Vehicle type",
+  from: "First model year",
+  to: "Last model year",
+  level: "Plug type",
+  network: "Network",
+};
+const gapFilters: (keyof Filters)[] = [
+  "make",
+  "type",
+  "from",
+  "to",
+  "level",
+  "network",
+];
+const viewFilters: Record<string, (keyof Filters)[]> = {
+  "County map": gapFilters,
+  "EVs vs. plugs": gapFilters,
+  "County table": gapFilters,
+  Registrations: ["type"],
+  "Brands & models": ["make", "type", "from", "to"],
+  Networks: ["level", "network"],
+  "Charging speed": ["network"],
+  "By brand": ["from", "to"],
+  "By model year": ["make", "from", "to"],
+};
+const dateLabel = (s: string) =>
+  new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(s));
+function Icon({ path }: { path: string }) {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d={path} />
+    </svg>
+  );
 }
-
-function countyDescription(name: string, row: Totals) {
-  return `${name}: ${number.format(row.evs)} electric vehicles, ${number.format(ports(row))} public plugs and ${number.format(row.stations)} charging locations. ${displayRatio(ratio(row))}${ports(row) ? " vehicles per plug" : ""}.${row.missing ? " Some locations have missing plug counts." : ""}`;
-}
-
-export default function Dashboard({ counties, fleet, stations, history, benchmark, dates, shortlist }: {
-  counties: County[]; fleet: Fleet[]; stations: Station[]; history: History[];
-  benchmark: number; dates: { ev: string; charging: string }; shortlist: Shortlist;
+export default function Dashboard({
+  counties,
+  fleet,
+  stations,
+  history,
+  benchmark,
+  dates,
+  shortlist,
+}: {
+  counties: County[];
+  fleet: Fleet[];
+  stations: Station[];
+  history: History[];
+  benchmark: number;
+  dates: { ev: string; charging: string };
+  shortlist: Shortlist;
 }) {
-  const [county, setCounty] = useState("");
-  const [filters, setFilters] = useState(defaults);
-  const [search, setSearch] = useState("");
-  const [hovered, setHovered] = useState("");
-  const [activeTab, setActiveTab] = useState<Tab>("overview");
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [jump, setJump] = useState<{ id: string } | null>(null);
-  const tabButtons = useRef<Partial<Record<Tab, HTMLButtonElement>>>({});
-
+  const [topicIndex, setTopic] = useState(0),
+    [tabIndex, setTab] = useState(0);
+  const topic = topics[topicIndex],
+    view = topic.tabs[tabIndex];
+  const [county, setCounty] = useState(""),
+    [filters, setFilters] = useState(defaults);
+  const [rangeType, setRangeType] = useState("BEV"),
+    [filterOpen, setFilterOpen] = useState(false),
+    [menu, setMenu] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const toggle = useRef<HTMLButtonElement>(null),
+    side = useRef<HTMLElement>(null),
+    sources = useRef<HTMLDialogElement>(null);
+  const sectionTitle = useRef<HTMLHeadingElement>(null);
+  function closeMenu() {
+    setMenu(false);
+    requestAnimationFrame(() => toggle.current?.focus());
+  }
   useEffect(() => {
-    if (!jump) return;
-    const heading = document.getElementById(jump.id);
-    heading?.focus({ preventScroll: true });
-    heading?.scrollIntoView({ block: "start", behavior: "instant" });
-  }, [jump]);
-  function selectTab(id: Tab) {
-    if (id === activeTab) return;
-    setHovered("");
-    setActiveTab(id);
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }
-
-  function goToQuestion(question: (typeof questions)[number]) {
-    setHovered("");
-    setActiveTab(question.tab);
-    setJump({ id: question.id });
-  }
-
-  function handleTabKey(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
-    const targets: Record<string, number> = {
-      ArrowLeft: (index + tabs.length - 1) % tabs.length,
-      ArrowRight: (index + 1) % tabs.length,
-      Home: 0,
-      End: tabs.length - 1,
+    if (!menu) return;
+    side.current
+      ?.querySelector<HTMLButtonElement>('[aria-current="page"]')
+      ?.focus();
+    const close = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !sources.current?.open) closeMenu();
     };
-    const target = targets[event.key];
-    if (target === undefined) return;
-    event.preventDefault();
-    const id = tabs[target].id;
-    selectTab(id);
-    tabButtons.current[id]?.focus({ preventScroll: true });
+    const resize = () => {
+      if (innerWidth >= 768) setMenu(false);
+    };
+    window.addEventListener("keydown", close);
+    window.addEventListener("resize", resize);
+    return () => {
+      window.removeEventListener("keydown", close);
+      window.removeEventListener("resize", resize);
+    };
+  }, [menu]);
+  function navigate(index: number) {
+    setMenu(false);
+    setFilterOpen(false);
+    startTransition(() => {
+      setTopic(index);
+      setTab(0);
+    });
+    window.scrollTo({ top: 0, behavior: "instant" });
+    requestAnimationFrame(() =>
+      sectionTitle.current?.focus({ preventScroll: true }),
+    );
   }
-  const rows = useMemo(() => summarize(counties, fleet, stations, filters), [counties, fleet, stations, filters]);
-  const selected = rows.find(row => row.id === county);
-  const active = rows.find(row => row.id === hovered) || selected;
-  const ranked = rows.filter(row => ports(row) > 0).sort((a, b) => ratio(b)! - ratio(a)!);
-  const highest = ranked[0];
-  const lowest = ranked.at(-1);
-  const countyWithoutPlugs = rows.filter(row => row.evs > 0 && ports(row) === 0);
-  const relationship = rankCorrelation(rows.map(row => [row.evs, ports(row)]));
-  const selectedFleet = useMemo(() => filteredFleet(fleet, filters, county), [fleet, filters, county]);
-  const hasVehicles = rows.some(row => row.evs > 0);
-  const totals = selected || rows.reduce((result, row) => {
-    for (const key of Object.keys(result) as (keyof Totals)[]) result[key] += row[key];
-    return result;
-  }, emptyTotals());
-  const makeOptions = useMemo(() => [...new Set(fleet.map(row => row.make))].filter(Boolean).sort(), [fleet]);
-  const networkOptions = useMemo(() => [...new Set(stations.map(row => row.network))].sort(), [stations]);
-  const years = useMemo(() => [...new Set(fleet.map(row => row.year))].filter(Boolean).sort((a, b) => a - b).map(String), [fleet]);
-  const options = (all: string, values: string[]): [string, string][] => [["", all], ...values.map((value): [string, string] => [value, value])];
-  const update = (key: keyof Filters) => (value: string) => setFilters(previous => ({ ...previous, [key]: value }));
-  const selectCounty = (id: string) => setCounty(previous => previous === id ? "" : id);
-  const maxPorts = Math.max(1000, ...rows.map(ports));
-  const maxEvs = Math.max(100000, ...rows.map(row => row.evs), benchmark * maxPorts);
-  const chartX = (value: number) => 64 + 351 * magnitude(value) / magnitude(maxPorts);
-  const chartY = (value: number) => 212 - 176 * magnitude(value) / magnitude(maxEvs);
-  const reference = [0, 1, 3, 10, 30, 100, 300, 1000, maxPorts].filter(value => value <= maxPorts);
-  const table = [...rows].filter(row => (!county || county === row.id) && row.name.toLowerCase().includes(search.toLowerCase()))
-    .sort((a, b) => (ratio(b) ?? -1) - (ratio(a) ?? -1) || a.name.localeCompare(b.name));
-  const filterSummary = [
-    filters.make || "All brands", vehicleTypes[filters.type] || "Fully electric + plug-in hybrid",
-    filters.from || filters.to ? `${filters.from || years[0]}–${filters.to || years.at(-1)}` : "All model years",
-    filters.level === "fast" ? "Fast plugs" : filters.level === "level2" ? "Standard plugs" : "Standard + fast plugs",
-    filters.network || "All networks",
-  ];
-  const activeFilterCount = Number(Boolean(county)) + Object.values(filters).filter(Boolean).length;
-  const interaction = (id: string) => ({
-    tabIndex: 0,
-    role: "button",
-    "aria-pressed": county === id,
-    onClick: () => selectCounty(id),
-    onKeyDown: (event: React.KeyboardEvent) => {
-      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectCounty(id); }
-    },
-    onFocus: () => setHovered(id), onBlur: () => setHovered(""),
-    onMouseEnter: () => setHovered(id), onMouseLeave: () => setHovered(""),
-  });
-
-  return <>
-    <header className="masthead"><div className="container mast-inner">
-      <a className="brand" href="#dashboard" onClick={() => selectTab("overview")}><span className="brand-icon" aria-hidden="true">ϟ</span> Washington EV Atlas</a>
-      <div className="section-tabs" role="tablist" aria-label="Dashboard views">
-        {tabs.map(({ id, label }, index) => <button key={id} type="button" role="tab" id={`tab-${id}`}
-          aria-selected={activeTab === id} aria-controls={`panel-${id}`} tabIndex={activeTab === id ? 0 : -1}
-          ref={button => { if (button) tabButtons.current[id] = button; }}
-          onClick={() => selectTab(id)} onKeyDown={event => handleTabKey(event, index)}>{label}</button>)}
-      </div>
-    </div></header>
-    <main className="container" id="dashboard">
-      <section className="intro">
-        <div><h1>Washington’s electric vehicle charging gap</h1><p>See how electric vehicle ownership has grown and where public charging is keeping pace.</p></div>
-        <div className="snapshots"><span>Vehicle registrations <strong>{dates.ev}</strong></span><span>Public charging records <strong>{dates.charging}</strong></span></div>
-      </section>
-      {activeTab === "overview" && <nav className="question-index" aria-label="Questions this dashboard answers">
-        <h2>Explore the charts</h2>
-        <ul>{questions.map(question => <li key={question.id}><a href={`#${question.id}`} title={question.label} aria-label={`${question.title}. ${question.hint}. ${question.label}`} onClick={event => {
-          event.preventDefault();
-          goToQuestion(question);
-        }}>
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d={question.icon} /></svg>
-          <span>{question.title}<small>{question.hint}</small></span>
-        </a></li>)}</ul>
-      </nav>}
-      <section className="filters" aria-label="Dashboard filters" hidden={activeTab === "recommendations"}>
-        <div className="filter-heading">
-          <h2 className="desktop-filter-heading">Filters</h2>
-          <button type="button" className="filter-toggle" aria-controls="filter-fields" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
-            {filtersOpen ? "Hide filters" : "Show filters"}{activeFilterCount > 0 && ` (${activeFilterCount} active)`}
+  const fields = viewFilters[view] ?? [];
+  const choices = useMemo(() => {
+    const years = [...new Set(fleet.map((r) => r.year))]
+      .filter(Boolean)
+      .sort((a, b) => a - b)
+      .map(String);
+    return {
+      make: [...new Set(fleet.map((r) => r.make))].filter(Boolean).sort(),
+      type: Object.keys(vehicleTypes),
+      from: years,
+      to: years,
+      level: ["level2", "fast"],
+      network: [...new Set(stations.map((r) => r.network))].sort(),
+    };
+  }, [fleet, stations]);
+  function display(key: keyof Filters, v: string) {
+    return key === "type"
+      ? vehicleTypes[v]
+      : key === "level"
+        ? v === "fast"
+          ? "Fast"
+          : "Standard (Level 2)"
+        : v;
+  }
+  const update = (k: keyof Filters, v: string) =>
+    setFilters((previous) => ({ ...previous, [k]: v }));
+  const rows = useMemo(
+    () => summarize(counties, fleet, stations, filters),
+    [counties, fleet, stations, filters],
+  );
+  const currentFleet = useMemo(
+    () =>
+      filteredFleet(
+        fleet,
+        topicIndex === 3
+          ? {
+              ...filters,
+              type: rangeType,
+              make: view === "By brand" ? "" : filters.make,
+            }
+          : filters,
+        county,
+      ),
+    [fleet, topicIndex, filters, county, rangeType, view],
+  );
+  const active = fields.filter((k) => filters[k]);
+  const sourcesButton = (
+    <button className="source-btn" onClick={() => sources.current?.showModal()}>
+      <Icon path="M4 4h12a3 3 0 013 3v14H7a3 3 0 01-3-3V4z M4 17h15 M8 8h7m-7 4h5" />
+      Data sources
+    </button>
+  );
+  return (
+    <div className="atlas">
+      <header className="mobile-head" inert={menu}>
+        <button
+          ref={toggle}
+          aria-label="Open navigation"
+          aria-controls="rail"
+          aria-expanded={menu}
+          onClick={() => setMenu(true)}
+        >
+          <Icon path="M3 6h18M3 12h18M3 18h18" />
+        </button>
+        {projectName}
+      </header>
+      {menu && (
+        <button
+          className="scrim"
+          aria-label="Dismiss navigation"
+          onClick={closeMenu}
+        />
+      )}
+      <aside id="rail" ref={side} className={"rail" + (menu ? " open" : "")}>
+        <div className="brand">
+          <span>
+            {projectName}
+          </span>
+          <button
+            className="drawer-close"
+            aria-label="Close navigation"
+            onClick={closeMenu}
+          >
+            ×
           </button>
-          <button type="button" className="reset-filters" onClick={() => { setCounty(""); setFilters(defaults); setSearch(""); setHovered(""); }}>Reset filters</button>
         </div>
-        <div className="filter-groups" id="filter-fields" data-expanded={filtersOpen}>
-          <fieldset><legend>Geography</legend><Select label="County" value={county} onChange={setCounty} options={[["", "All counties"], ...counties.map((c): [string, string] => [c.id, c.name])]} /></fieldset>
-          <fieldset><legend>Vehicle filters</legend><div className="filter-fields">
-            <Select label="Brand" value={filters.make} onChange={update("make")} options={options("All brands", makeOptions)} />
-            <Select label="Vehicle type" value={filters.type} onChange={update("type")} options={[["", "All types"], ...Object.entries(vehicleTypes)]} />
-            <Select label="First model year" value={filters.from} onChange={update("from")} options={options("Any", years.filter(y => !filters.to || Number(y) <= Number(filters.to)))} />
-            <Select label="Last model year" value={filters.to} onChange={update("to")} options={options("Any", years.filter(y => !filters.from || Number(y) >= Number(filters.from)))} />
-          </div></fieldset>
-          <fieldset className="infrastructure-filters"><legend>Charging filters</legend><div className="filter-fields">
-            <Select label="Plug type" value={filters.level} onChange={update("level")} options={[["", "Standard + fast"], ["level2", "Standard (Level 2)"], ["fast", "Fast"]]} />
-            <Select label="Charging network" value={filters.network} onChange={update("network")} options={options("All networks", networkOptions)} />
-          </div></fieldset>
-        </div>
-      </section>
-      <section className="metrics" aria-label="Selected metrics" aria-live="polite" hidden={activeTab === "recommendations"}>
-        <div className="metric"><span>Registered electric vehicles</span><strong>{number.format(totals.evs)}</strong><small>{filterSummary.slice(0, 3).join(" · ")}</small></div>
-        <div className="metric"><span>Public charging plugs</span><strong>{number.format(ports(totals))}</strong><small>{filterSummary.slice(3).join(" · ")}</small></div>
-        <div className="metric emphasis"><span>Vehicles per public plug</span><strong>{ratio(totals) === null ? "—" : displayRatio(ratio(totals))}</strong><small>{ports(totals) ? `${decimal.format(benchmark)} statewide, before filters` : "No matching plugs"}</small></div>
-        <div className="metric"><span>Share of plugs that are fast</span><strong>{ports(totals) ? `${decimal.format(100 * totals.fast / ports(totals))}%` : "—"}</strong><small>{number.format(totals.stations)} charging locations</small></div>
-      </section>
-      <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" tabIndex={0} hidden={activeTab !== "overview"}>
-      <div className="charts overview-charts">
-        <section className="panel chart map-chart story-section" aria-labelledby={questions[0].id}>
-          <h2 id={questions[0].id} tabIndex={-1}>Vehicles per public plug</h2>
-          <p className="story-answer">{highest && lowest && hasVehicles ? <>
-            <strong>{highest.name}</strong> ranks highest ({displayRatio(ratio(highest))}){highest.id !== lowest.id && <> and <strong>{lowest.name}</strong> lowest ({displayRatio(ratio(lowest))})</>}.
-          </> : hasVehicles ? "No counties have public plugs that match these filters." : "No electric vehicles match these filters."}
-          {countyWithoutPlugs.length === 1 ? <> {countyWithoutPlugs[0].name} has vehicles but no matching plugs.</> :
-            countyWithoutPlugs.length > 1 && <> {countyWithoutPlugs.length} counties have registered vehicles and no matching public plugs.</>}</p>
-          <p>Darker = more vehicles per plug. Select a county for counts.</p>
-          <svg viewBox="0 0 350 215" aria-label="Interactive Washington county map">
-            {rows.map(row => <path key={row.id} d={row.path} fill={color(ratio(row))} fillRule="evenodd"
-              className={row.id === county || row.id === hovered ? "map-shape active" : "map-shape"} aria-label={countyDescription(row.name, row)}
-              {...interaction(row.id)}><title>{countyDescription(row.name, row)}</title></path>)}
-          </svg>
-          <div className="legend map-legend">{["Under 15", "15 to under 30", "30 to under 45", "45 to under 60", "60+", "No plugs"].map((label, i) =>
-            <span key={label}><i style={{ background: palette[i] || noPorts }} />{label}</span>)}</div>
-          <div className="county-readout" aria-live="polite">
-            {active ? <><strong>{active.name} County</strong><span>{number.format(active.evs)} vehicles and {number.format(ports(active))} public plugs</span></> :
-              <span>A charging location can have several plugs.</span>}
+        <nav aria-label="Atlas topics">
+          {topics.map((item, i) => (
+            <button
+              key={item.name}
+              aria-current={i === topicIndex ? "page" : undefined}
+              onClick={() => navigate(i)}
+            >
+              {item.name}
+            </button>
+          ))}
+        </nav>
+        <div className="rail-foot">{sourcesButton}</div>
+      </aside>
+      <main inert={menu}>
+        <div className="workspace">
+          <div className="workspace-head">
+            <h1 ref={sectionTitle} tabIndex={-1}>
+              {topic.name}
+            </h1>
+            <div className="toolbar">
+              {topicIndex !== 4 && (
+                <select
+                  aria-label="County"
+                  value={county}
+                  onChange={(e) => setCounty(e.target.value)}
+                >
+                  <option value="">All Washington counties</option>
+                  {counties.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} County
+                    </option>
+                  ))}
+                </select>
+              )}
+              {fields.length > 0 && (
+                <button
+                  className="filter-btn"
+                  aria-expanded={filterOpen}
+                  onClick={() => setFilterOpen(!filterOpen)}
+                >
+                  <Icon path="M3 7h7m4 0h7M3 17h11m4 0h3 M10 4v6m4 4v6" />
+                  Filters{active.length > 0 && " (" + active.length + ")"}
+                </button>
+              )}
+            </div>
           </div>
-        </section>
-        <section className="panel chart scatter-chart story-section" aria-labelledby={questions[1].id}>
-          <h2 id={questions[1].id} tabIndex={-1}>Vehicles and public plugs by county</h2>
-          <p className="story-answer">{relationship === null ? "The current counts vary too little to compare counties." :
-            relationship >= .3 ? "Counties with more electric vehicles generally have more public plugs." :
-              relationship <= -.3 ? "In this selection, counties with more electric vehicles generally have fewer matching plugs." :
-                "The current selection shows little relationship between vehicle and plug counts."}</p>
-          <p>One dot per county. Axis steps grow as counts rise.</p>
-          <svg viewBox="0 0 442 252" aria-label="Interactive scatter plot of county electric vehicles and charging plugs">
-            {[0, 100, 1000, 10000, 100000].map(tick => <g key={tick}>
-              <line className="gridline" x1="64" x2="415" y1={chartY(tick)} y2={chartY(tick)} />
-              <text x="58" y={chartY(tick) + 4} textAnchor="end">{number.format(tick)}</text>
-            </g>)}
-            {[0, 10, 100, 1000].map(tick => <text key={tick} x={chartX(tick)} y="230" textAnchor="middle">{number.format(tick)}</text>)}
-            <text x="64" y="20">Registered vehicles</text><text x="240" y="247" textAnchor="middle">Public charging plugs</text>
-            <polyline className="baseline" points={reference.map(x => `${chartX(x)},${chartY(x * benchmark)}`).join(" ")} />
-            {rows.map(row => <circle key={row.id} cx={chartX(ports(row))} cy={chartY(row.evs)}
-              r={row.id === county || row.id === hovered ? 8 : 5} fill={color(ratio(row))} className={row.id === county || row.id === hovered ? "dot active" : "dot"}
-              aria-label={countyDescription(row.name, row)} {...interaction(row.id)}>
-              <title>{countyDescription(row.name, row)}</title></circle>)}
-          </svg>
-          <p className="baseline-key"><i aria-hidden="true" />Statewide reference · {decimal.format(benchmark)} vehicles per plug</p>
-          <p className="focus-line">{active ? countyDescription(active.name, active) : "Counties above the line have more vehicles per plug than the statewide reference."}</p>
-          <details className="story-details"><summary>Explore details: how we compared counties</summary><p>The chart compares all counties at one point in time. The county filter highlights a county. Vehicle and charging filters update the counts.{relationship !== null && <> The rank correlation is {relationship.toFixed(2)} on a scale from −1 to 1.</>}</p></details>
-        </section>
-      </div>
-      <div className="story-next"><button type="button" onClick={() => selectTab("counties")}>Explore county details</button>
-        <button type="button" onClick={() => goToQuestion(questions[2])}>Next: How ownership has grown</button></div>
-      </div>
-      <div role="tabpanel" id="panel-history" aria-labelledby="tab-history" tabIndex={0} hidden={activeTab !== "history"}>
-      <Ownership history={history} fleet={selectedFleet} county={county} type={filters.type} place={selected?.name || "Washington"} />
-      <div className="story-next"><button type="button" onClick={() => goToQuestion(questions[4])}>Next: Driving range and charging</button></div>
-      </div>
-      <div role="tabpanel" id="panel-breakdowns" aria-labelledby="tab-breakdowns" tabIndex={0} hidden={activeTab !== "breakdowns"}>
-      <Breakdowns fleet={selectedFleet} stations={stations} filters={filters} county={county} counties={counties} />
-      <div className="story-next"><button type="button" onClick={() => selectTab("recommendations")}>Next: Where to build</button></div>
-      </div>
-      <div role="tabpanel" id="panel-counties" aria-labelledby="tab-counties" tabIndex={0} hidden={activeTab !== "counties"}>
-      <section className="panel county-table">
-        <div className="filter-heading"><h2>Explore county details</h2><label>Search counties<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label></div>
-        <div className="table-scroll" role="region" aria-label="County details table" tabIndex={0}><table><thead><tr><th>County</th><th>Electric vehicles</th><th>Standard plugs</th><th>Fast plugs</th><th>Charging locations</th><th>Vehicles per plug</th><th>Range reported</th></tr></thead>
-          <tbody>{table.map(row => <tr key={row.id}><th scope="row"><button aria-pressed={county === row.id} onClick={() => selectCounty(row.id)}>{row.name}</button></th>
-            <td>{number.format(row.evs)}</td><td>{number.format(row.level2)}</td><td>{number.format(row.fast)}</td><td>{number.format(row.stations)}</td>
-            <td>{displayRatio(ratio(row))}{row.missing > 0 && " · Incomplete counts"}</td>
-            <td>{row.evs ? `${number.format(row.reported)} of ${number.format(row.evs)} (${decimal.format(100 * row.reported / row.evs)}%)` : "No matching vehicles"}</td></tr>)}</tbody>
-        </table></div>{!table.length && <p>No counties match this view. Change the county filter or clear the search.</p>}
-      </section>
-      </div>
-      <div role="tabpanel" id="panel-recommendations" aria-labelledby="tab-recommendations" tabIndex={0} hidden={activeTab !== "recommendations"}>
-        <Recommendations shortlist={shortlist} counties={counties} />
-      </div>
-      <details className="story-details glossary"><summary>What these terms mean</summary>
-        <dl>
-          <div><dt>Fully electric vehicle (BEV)</dt><dd>Runs on electricity stored in a battery.</dd></div>
-          <div><dt>Plug-in hybrid (PHEV)</dt><dd>Can run on electricity and also has a gasoline engine.</dd></div>
-          <div><dt>Charging plug or port</dt><dd>One place for a vehicle to charge. A charging location can offer several plugs.</dd></div>
-          <div><dt>Standard and fast charging</dt><dd>This dashboard counts public Level 2 plugs and direct-current fast charging plugs (DC fast).</dd></div>
-          <div><dt>Charging network</dt><dd>The company or service that connects a group of charging locations.</dd></div>
-        </dl>
-      </details>
-      <footer>Sources: <a href="https://data.wa.gov/d/f6w7-q2d2">Washington DOL</a>, <a href="https://afdc.energy.gov/data_download">AFDC</a>, and <a href="https://www.census.gov/programs-surveys/popest.html">U.S. Census Bureau</a>.</footer>
-    </main>
-  </>;
+          <div className="tabs" role="tablist" aria-label={topic.name}>
+            {topic.tabs.map((name, i) => (
+              <button
+                key={name}
+                id={"tab-" + i}
+                role="tab"
+                aria-controls="analysis"
+                aria-selected={i === tabIndex}
+                tabIndex={i === tabIndex ? 0 : -1}
+                onClick={() => startTransition(() => setTab(i))}
+                onKeyDown={(e) => {
+                  const keys: Record<string, number> = {
+                    ArrowRight: (i + 1) % topic.tabs.length,
+                    ArrowLeft: (i + topic.tabs.length - 1) % topic.tabs.length,
+                    Home: 0,
+                    End: topic.tabs.length - 1,
+                  };
+                  if (e.key in keys) {
+                    e.preventDefault();
+                    const next = keys[e.key];
+                    setTab(next);
+                    document.getElementById("tab-" + next)?.focus();
+                  }
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          {filterOpen && fields.length > 0 && (
+            <div className="filter-panel">
+              {fields.map((k) => (
+                <label key={k}>
+                  {filterNames[k]}
+                  <select
+                    value={filters[k]}
+                    onChange={(e) => update(k, e.target.value)}
+                  >
+                    <option value="">All</option>
+                    {choices[k]
+                      .filter((v) =>
+                        k === "from"
+                          ? !filters.to || +v <= +filters.to
+                          : k === "to"
+                            ? !filters.from || +v >= +filters.from
+                            : true,
+                      )
+                      .map((v) => (
+                        <option value={v} key={v}>
+                          {display(k, v)}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+          )}
+          {(active.length > 0 || (county && topicIndex !== 4)) && (
+            <div className="chips">
+              {county && topicIndex !== 4 && (
+                <button onClick={() => setCounty("")}>
+                  {counties.find((c) => c.id === county)?.name} County ×
+                </button>
+              )}
+              {active.map((k) => (
+                <button key={k} onClick={() => update(k, "")}>
+                  {filterNames[k]} · {display(k, filters[k])} ×
+                </button>
+              ))}
+            </div>
+          )}
+          <section
+            id="analysis"
+            role="tabpanel"
+            aria-labelledby={"tab-" + tabIndex}
+            className="panel"
+            aria-busy={pending}
+          >
+            {pending ? (
+              <Skeleton />
+            ) : (
+              <ChartSurface key={view}>
+                {topicIndex === 0 && (
+                  <Gap
+                    view={view}
+                    rows={rows}
+                    county={county}
+                    select={setCounty}
+                    benchmark={benchmark}
+                  />
+                )}
+                {topicIndex === 1 && (
+                  <Ownership
+                    view={view}
+                    fleet={currentFleet}
+                    history={history}
+                    county={county}
+                    type={filters.type}
+                  />
+                )}
+                {topicIndex === 2 && (
+                  <Charging
+                    view={view}
+                    stations={stations}
+                    county={county}
+                    filters={filters}
+                    counties={counties}
+                  />
+                )}
+                {topicIndex === 3 && (
+                  <>
+                    <div className="segment range-switch">
+                      {Object.entries(vehicleTypes).map(([k, v]) => (
+                        <button
+                          key={k}
+                          aria-pressed={rangeType === k}
+                          onClick={() => setRangeType(k)}
+                        >
+                          {v}
+                        </button>
+                      ))}
+                    </div>
+                    <RangeView view={view} fleet={currentFleet} />
+                  </>
+                )}
+                {topicIndex === 4 && (
+                  <Recommendations
+                    view={view}
+                    counties={counties}
+                    shortlist={shortlist}
+                  />
+                )}
+              </ChartSurface>
+            )}
+          </section>
+          <footer>
+            {topicIndex === 0 ||
+            topicIndex === 3 ||
+            view === "Brands & models" ? (
+              <span>Registration snapshot · {dateLabel(dates.ev)}</span>
+            ) : null}
+            {topicIndex === 0 || topicIndex === 2 || topicIndex === 4 ? (
+              <span>Charging inventory · {dateLabel(dates.charging)}</span>
+            ) : null}
+          </footer>
+        </div>
+      </main>
+      <dialog
+        ref={sources}
+        onClick={(e) => {
+          if (e.target === sources.current) sources.current.close();
+        }}
+      >
+        <h2>Data sources</h2>
+        <p>
+          Washington Department of Licensing registrations and monthly county
+          history. Current registrations are dated {dateLabel(dates.ev)}.
+        </p>
+        <p>
+          Public Level 2 and DC fast ports come from the Alternative Fuels Data
+          Center inventory of {dateLabel(dates.charging)}. One plug serves one
+          vehicle at a time.
+        </p>
+        <p>
+          County boundaries come from the U.S. Census Bureau. Highway gaps
+          follow federal alternative fuel corridors.
+        </p>
+        <button className="filter-btn" onClick={() => sources.current?.close()}>
+          Close
+        </button>
+      </dialog>
+    </div>
+  );
 }

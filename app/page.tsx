@@ -1,3 +1,4 @@
+import { project } from "./geography";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import Dashboard from "./dashboard";
@@ -43,8 +44,7 @@ export default async function Page() {
   const counties = map.features.map(({ properties, geometry }) => {
     const rings = geometry.type === "Polygon" ? geometry.coordinates as Ring[] : (geometry.coordinates as Ring[][]).flat();
     const path = rings.map(ring => ring.map(([lng, lat], i) => {
-      const x = (lng + 125) * 40;
-      const y = (49.1 - lat) * 59;
+      const [x, y] = project(lng, lat);
       return `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`;
     }).join("") + "Z").join("");
     return { id: properties.county_fips, name: properties.county, path };

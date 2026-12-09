@@ -1,72 +1,259 @@
 import { useState } from "react";
 import type { County } from "./metrics";
+import { project } from "./geography";
+import { count, decimal } from "./story";
 
-type Station = { id: number; name: string; city: string; state: string; coordinates: [number, number] };
+type Station = {
+  id: number;
+  name: string;
+  city: string;
+  state: string;
+  coordinates: [number, number];
+};
 type Candidate = {
-  county: string; countyId: string; route: string; gapMiles: number; countyMiles: number;
-  bev: number; dcFastSites: number; dcFastPorts: number; evsPerPort: number | null;
-  from: Station; to: Station; coordinates: [number, number][];
+  county: string;
+  countyId: string;
+  route: string;
+  gapMiles: number;
+  countyMiles: number;
+  bev: number;
+  dcFastSites: number;
+  dcFastPorts: number;
+  evsPerPort: number | null;
+  from: Station;
+  to: Station;
+  coordinates: [number, number][];
 };
 export type Shortlist = {
-  corridorDesignationsDate: string; washingtonChargingDate: string; neighborChargingDate: string;
-  stationOffsetMiles: number; minimumCountyOverlapMiles: number; candidates: Candidate[];
+  corridorDesignationsDate: string;
+  washingtonChargingDate: string;
+  neighborChargingDate: string;
+  stationOffsetMiles: number;
+  minimumCountyOverlapMiles: number;
+  candidates: Candidate[];
 };
 
-const count = new Intl.NumberFormat("en-US");
-const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
-const x = (longitude: number) => (longitude + 125) * 40;
-const y = (latitude: number) => (49.1 - latitude) * 59;
-
-export default function Recommendations({ shortlist, counties }: { shortlist: Shortlist; counties: County[] }) {
-  const [selectedId, setSelectedId] = useState(shortlist.candidates[0]?.countyId);
-  const selected = shortlist.candidates.find(row => row.countyId === selectedId);
-  const shared = selected ? shortlist.candidates.filter(row => row.countyId !== selected.countyId &&
-    row.route === selected.route && row.from.id === selected.from.id && row.to.id === selected.to.id) : [];
-  return <section className="panel recommendations">
-    <h2>Where to build next</h2>
-    <p>Counties where it may be worth looking for new public fast charging locations. This statewide view uses the full dataset.</p>
-    {selected ? <>
-      <div className="recommendation-layout">
-        <div className="recommendation-map">
-          <svg viewBox="0 0 350 230" role="img" aria-label={`${selected.route} gap between ${selected.from.city} and ${selected.to.city}, highlighting ${selected.county} County`}>
-            {counties.map(county => <path key={county.id} d={county.path} fillRule="evenodd"
-              className={county.id === selected.countyId ? "corridor-county highlighted" : "corridor-county"} />)}
-            <polyline className="corridor-line" points={selected.coordinates.map(([lng, lat]) => `${x(lng)},${y(lat)}`).join(" ")} />
-            {[selected.from, selected.to].map(station => <circle key={station.id} r="3.1"
-              cx={x(station.coordinates[0])} cy={y(station.coordinates[1])} className="corridor-station">
-              <title>{station.name}</title>
-            </circle>)}
+export default function Recommendations({
+  view,
+  shortlist,
+  counties,
+}: {
+  view: string;
+  shortlist: Shortlist;
+  counties: County[];
+}) {
+  const [id, setId] = useState(shortlist.candidates[0]?.countyId);
+  const row =
+    shortlist.candidates.find((r) => r.countyId === id) ??
+    shortlist.candidates[0];
+  if (!row)
+    return (
+      <div className="empty">
+        No candidates met the statewide screening criteria.
+      </div>
+    );
+  const endpoints = [row.from, row.to];
+  const points = [
+    ...row.coordinates,
+    ...endpoints.map((s) => s.coordinates),
+  ].map(([lng, lat]) => project(lng, lat));
+  const xs = points.map((p) => p[0]),
+    ys = points.map((p) => p[1]);
+  const xmin = Math.min(...xs),
+    xmax = Math.max(...xs),
+    ymin = Math.min(...ys),
+    ymax = Math.max(...ys);
+  const span = Math.max(32, xmax - xmin + 22, (ymax - ymin + 18) * 1.6),
+    height = span / 1.6;
+  const left = (xmin + xmax - span) / 2,
+    top = (ymin + ymax - height) / 2;
+  const shared = shortlist.candidates.filter(
+    (c) =>
+      c.countyId !== row.countyId &&
+      c.route === row.route &&
+      c.from.id === row.from.id &&
+      c.to.id === row.to.id,
+  );
+  if (view === "Evidence")
+    return (
+      <>
+        <h2>Why these five counties?</h2>
+        <p className="subtitle">
+          Counties with high EVs per plug or no qualifying plugs, ranked by
+          measured highway gap and then fully electric registrations.
+        </p>
+        <div className="table-scroll" tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                {[
+                  "County",
+                  "Route",
+                  "Gap (mi)",
+                  "In county (mi)",
+                  "Fully electric EVs",
+                  "Fast locations",
+                  "Fast plugs",
+                  "EVs per plug",
+                ].map((s) => (
+                  <th key={s}>{s}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {shortlist.candidates.map((r) => (
+                <tr key={r.countyId}>
+                  <th>{r.county}</th>
+                  <td>{r.route}</td>
+                  <td>{r.gapMiles}</td>
+                  <td>{r.countyMiles}</td>
+                  <td>{count.format(r.bev)}</td>
+                  <td>{r.dcFastSites}</td>
+                  <td>{r.dcFastPorts}</td>
+                  <td>
+                    {r.evsPerPort === null
+                      ? "No plugs"
+                      : decimal.format(r.evsPerPort)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <details>
+          <summary>How the gaps were measured</summary>
+          <p>
+            Counties qualify when EVs per plug exceed the statewide ratio or
+            registered EVs have no qualifying plugs. Distances follow continuous
+            designated highway segments between listed fast charging sites
+            within {shortlist.stationOffsetMiles} mile of the route, including
+            sites in Oregon and Idaho. At least{" "}
+            {shortlist.minimumCountyOverlapMiles} mile of the gap must fall
+            within the county.
+          </p>
+          <p>
+            Thurston and Mason share one US-101 gap. These candidates need
+            site-level review of access, usage, uptime and grid capacity.
+          </p>
+          <p>
+            Corridors {shortlist.corridorDesignationsDate} · Washington stations{" "}
+            {shortlist.washingtonChargingDate} · Neighboring stations{" "}
+            {shortlist.neighborChargingDate}
+          </p>
+        </details>
+      </>
+    );
+  return (
+    <>
+      <h2>Where are the gaps in highway fast charging?</h2>
+      <p className="subtitle">
+        Five counties for closer investigation along designated electric vehicle
+        corridors.
+      </p>
+      <label className="inline-select">
+        Candidate
+        <select value={row.countyId} onChange={(e) => setId(e.target.value)}>
+          {shortlist.candidates.map((c) => (
+            <option key={c.countyId} value={c.countyId}>
+              {c.county} · {c.route}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="map-layout">
+        <div className="corridor">
+          <svg
+            viewBox={[left, top, span, height].join(" ")}
+            role="group"
+            aria-label={
+              row.route + " fast charging gap in " + row.county + " County"
+            }
+          >
+            {counties.map((c) => (
+              <path
+                key={c.id}
+                d={c.path}
+                fill={c.id === row.countyId ? "#bed3f2" : "#e8edf2"}
+                stroke="white"
+                strokeWidth=".45"
+              />
+            ))}
+            <polyline
+              points={points
+                .slice(0, row.coordinates.length)
+                .map((p) => p.join(","))
+                .join(" ")}
+              fill="none"
+              stroke="var(--blue)"
+              strokeWidth={span / 130}
+              role="img"
+              aria-label={
+                row.route +
+                " · " +
+                row.gapMiles +
+                " miles between listed fast charging sites"
+              }
+              tabIndex={0}
+              data-tip={
+                row.route +
+                " · " +
+                row.gapMiles +
+                " miles between listed fast charging sites"
+              }
+            />
+            {endpoints.map((s, i) => {
+              const [x, y] = project(...s.coordinates);
+              const label = s.city + ", " + s.state;
+              return (
+                <g
+                  key={s.id}
+                  tabIndex={0}
+                  data-tip={s.name + " · " + label}
+                  aria-label={s.name + " · " + label}
+                >
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r={span / 85}
+                    fill="white"
+                    stroke="var(--blue)"
+                    strokeWidth={span / 220}
+                  />
+                  <text
+                    x={x}
+                    y={y + (i ? 1 : -1) * span * 0.031}
+                    textAnchor={x < left + span / 2 ? "start" : "end"}
+                    dominantBaseline={i ? "hanging" : "auto"}
+                    className="station-label"
+                    style={{ fontSize: span / 38 }}
+                  >
+                    {label}
+                  </text>
+                </g>
+              );
+            })}
           </svg>
         </div>
-        <div className="recommendation-details" aria-live="polite">
-          <h3>{selected.county} County · {selected.route}</h3>
-          <p className="gap-value"><strong>{decimal.format(selected.gapMiles)}</strong> miles between listed fast charging locations</p>
-          <p>Review {selected.route} between {selected.from.city} and {selected.to.city}. About {decimal.format(selected.countyMiles)} miles of this stretch run through {selected.county} County.</p>
-          {shared.length > 0 && <p className="shared-gap">This gap also crosses {shared.map(row => row.county).join(", ")} County on the shortlist.</p>}
-          <dl className="corridor-endpoints">
-            {[selected.from, selected.to].map(station => <div key={station.id}>
-              <dt>{station.city}, {station.state}</dt><dd>{station.name}</dd>
-            </div>)}
+        <aside className="readout">
+          <div className="scope">
+            {row.county} · {row.route}
+          </div>
+          <strong className="hero-value">{row.gapMiles}</strong>
+          <div className="unit">miles between fast charging sites</div>
+          <dl>
+            <div>
+              <dt>Within {row.county} County</dt>
+              <dd>{row.countyMiles} mi</dd>
+            </div>
           </dl>
-        </div>
+          {shared.length > 0 && (
+            <small>
+              This same gap crosses {shared.map((c) => c.county).join(", ")}{" "}
+              County.
+            </small>
+          )}
+        </aside>
       </div>
-      <div className="table-scroll" role="region" aria-label="Charging feasibility shortlist table" tabIndex={0}><table>
-        <caption>Counties ranked by the longest gap, then by the number of fully electric vehicles</caption>
-        <thead><tr><th scope="col">County</th><th scope="col">Route</th><th scope="col">Gap (mi)</th><th scope="col">Within county (mi)</th>
-          <th scope="col">Fully electric vehicles</th><th scope="col">Fast charging locations</th><th scope="col">Fast plugs</th><th scope="col">Vehicles per plug</th></tr></thead>
-        <tbody>{shortlist.candidates.map(row => <tr key={row.countyId}>
-          <th scope="row"><button type="button" aria-pressed={selectedId === row.countyId} onClick={() => setSelectedId(row.countyId)}>{row.county}</button></th>
-          <td>{row.route}</td><td>{decimal.format(row.gapMiles)}</td><td>{decimal.format(row.countyMiles)}</td>
-          <td>{count.format(row.bev)}</td><td>{count.format(row.dcFastSites)}</td><td>{count.format(row.dcFastPorts)}</td>
-          <td>{row.evsPerPort === null ? "No public plugs" : decimal.format(row.evsPerPort)}</td>
-        </tr>)}</tbody>
-      </table></div>
-    </> : <p>No counties met both the vehicles-per-plug and highway gap criteria in these records.</p>}
-    <details className="corridor-method">
-      <summary>How we measured the gaps</summary>
-      <p>Counties entered the screen when they had more EVs per Level 2 or DC fast port than the statewide ratio, or had registered EVs and zero qualifying ports. Gaps follow continuous federal corridor geometry between consecutive listed DC fast stations within {shortlist.stationOffsetMiles} straight-line mile of the route. At least {shortlist.minimumCountyOverlapMiles} route mile must fall inside a county. Sections beyond the first or last matched station have uncertain coverage and are excluded.</p>
-      <p>Route distances are estimates. Confirm driving access, operating hours, compatibility, traffic and grid capacity before making siting decisions.</p>
-      <p>Federal corridor designations: {shortlist.corridorDesignationsDate}. AFDC station snapshots: Washington {shortlist.washingtonChargingDate}, Oregon and Idaho {shortlist.neighborChargingDate}.</p>
-    </details>
-  </section>;
+    </>
+  );
 }

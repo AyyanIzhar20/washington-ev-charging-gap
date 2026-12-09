@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { projectName } from "./story";
 import "./styles.css";
 
 export const metadata: Metadata = {
-  title: "Washington EV Charging Gap",
+  title: projectName,
   description: "Explore EV registrations and public charging across Washington’s 39 counties.",
 };
 

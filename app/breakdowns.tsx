@@ -1,85 +1,284 @@
-import { portsByNetwork, reportedRange } from "./metrics";
-import type { County, Filters, Fleet, Station } from "./metrics";
-import { count, decimal, questions } from "./story";
 import { useState } from "react";
+import { Empty, LineChart } from "./charts";
+import {
+  portsByNetwork,
+  reportedRange,
+  type Filters,
+  type Fleet,
+  type Station,
+  type County,
+} from "./metrics";
+import { count, decimal } from "./story";
 
-export default function Breakdowns({ fleet, stations, filters, county, counties }: {
-  fleet: Fleet[]; stations: Station[]; filters: Filters; county: string; counties: County[];
-}) {
-  const [group, setGroup] = useState<"year" | "make">("year");
-  const [allRanges, setAllRanges] = useState(false);
-  const [allNetworks, setAllNetworks] = useState(false);
-  const ranges = reportedRange(fleet, group);
-  const networks = portsByNetwork(stations, filters, county);
-  const allLevels = filters.level ? portsByNetwork(stations, { ...filters, level: "" }, county) : networks;
-  const maxRange = Math.max(1, ...ranges.map(row => row.meanRange ?? 0));
-  const example = ranges.find(row => row.meanRange !== null);
-  const place = counties.find(row => row.id === county)?.name || "Washington";
-  const names = new Map(counties.map(row => [row.id, row.name]));
-  const fast = allLevels.reduce((sum, row) => sum + row.fast, 0);
-  const total = allLevels.reduce((sum, row) => sum + row.ports, 0);
-  const fastShare = total ? 100 * fast / total : 0;
-  const leader = networks[0];
-  const groupName = group === "year" ? "model years" : "brands";
-
-  return <div className="story-stack breakdowns">
-    <section className="panel chart story-section" aria-labelledby={questions[4].id}>
-      <h2 id={questions[4].id} tabIndex={-1}>Average reported electric range</h2>
-      <p className="story-answer">{example && example.meanRange !== null ? <>
-        {example.label} averages <strong>{decimal.format(example.meanRange)} miles</strong> among {count.format(example.reported)} of {count.format(example.evs)} vehicles with range recorded.
-      </> : "No vehicles in this selection have a reported electric driving range."}</p>
-      <div className="story-switch" role="group" aria-label="Group reported range by">
-        <button type="button" aria-pressed={group === "year"} onClick={() => { setGroup("year"); setAllRanges(false); }}>Model year</button>
-        <button type="button" aria-pressed={group === "make"} onClick={() => { setGroup("make"); setAllRanges(false); }}>Brand</button>
-      </div>
-      {ranges.length > 0 && <>
-        <ul className="bar-list" id="range-list">{(allRanges ? ranges : ranges.slice(0, 5)).map(row => <li key={row.label}>
-          <div className="bar-heading"><strong>{row.label === "0" ? "Unknown year" : row.label}</strong>
-            <span>{row.meanRange === null ? "No reported range" : `${decimal.format(row.meanRange)} miles`}</span></div>
-          <div className="bar-track" aria-hidden="true"><i style={{ width: `${100 * (row.meanRange ?? 0) / maxRange}%` }} /></div>
-          <small>{count.format(row.reported)} of {count.format(row.evs)} vehicles have a reported range ({decimal.format(100 * row.reported / row.evs)}%)</small>
-        </li>)}</ul>
-        {ranges.length > 5 && <button className="breakdown-toggle" aria-expanded={allRanges} aria-controls="range-list" onClick={() => setAllRanges(!allRanges)}>
-          {allRanges ? `Show five ${groupName}` : `Show all ${ranges.length} ${groupName}`}
-        </button>}
-      </>}
-      <p className="story-note">Washington stopped updating range for fully electric vehicles. Missing ranges are excluded.</p>
-    </section>
-    <section className="panel chart story-section" aria-labelledby={questions[5].id}>
-      <h2 id={questions[5].id} tabIndex={-1}>Fast vs. standard charging</h2>
-      <p className="story-answer">{total ? <><strong>{count.format(fast)} of {count.format(total)} public plugs</strong> in {place}{filters.network && ` on ${filters.network}`} offer fast charging ({decimal.format(fastShare)}%).</> :
-        "No public charging plugs match this county and network selection."}</p>
-      {total > 0 && <>
-        <div className="bar-track story-share" aria-hidden="true">
-          <i className="fast-key" style={{ width: `${fastShare}%` }} />
-          <i className="level2-key" style={{ width: `${100 - fastShare}%` }} />
+export function RangeView({ view, fleet }: { view: string; fleet: Fleet[] }) {
+  const byBrand = view === "By brand";
+  const groups = reportedRange(fleet, byBrand ? "make" : "year");
+  const brands = groups
+    .filter((r) => r.reported > 0)
+    .sort((a, b) => b.reported - a.reported || a.label.localeCompare(b.label))
+    .slice(0, 5)
+    .sort(
+      (a, b) => b.meanRange! - a.meanRange! || a.label.localeCompare(b.label),
+    );
+  const coverage = (r: (typeof groups)[number]) =>
+    count.format(r.reported) +
+    " of " +
+    count.format(r.evs) +
+    " (" +
+    decimal.format((100 * r.reported) / r.evs) +
+    "%)";
+  const detail = (r: (typeof groups)[number]) =>
+    r.label +
+    " · " +
+    (r.meanRange === null
+      ? "Range unreported"
+      : decimal.format(r.meanRange) + " miles") +
+    " · " +
+    coverage(r) +
+    " reported";
+  const years = new Map(
+    groups.filter((g) => Number(g.label) > 0).map((g) => [Number(g.label), g]),
+  );
+  const samples = [];
+  if (!byBrand && years.size)
+    for (
+      let year = Math.min(...years.keys());
+      year <= Math.max(...years.keys());
+      year++
+    ) {
+      const g = years.get(year);
+      samples.push({
+        time: year,
+        label: String(year),
+        value: g?.meanRange ?? null,
+        detail: g ? detail(g) : year + " · No observations",
+      });
+    }
+  const ceiling = Math.max(
+    50,
+    Math.ceil(Math.max(...brands.map((r) => r.meanRange!), 0) / 50) * 50,
+  );
+  return (
+    <>
+      <h2>
+        {byBrand
+          ? "How does reported range vary by brand?"
+          : "How does reported range vary by model year?"}
+      </h2>
+      <p className="subtitle">
+        {byBrand
+          ? "Five brands with the most vehicles reporting a range."
+          : "Each point represents vehicles from one model year."}{" "}
+        Averages use reported miles only.
+      </p>
+      {brands.length === 0 ? (
+        <Empty>
+          No vehicles here have a reported range. Try another vehicle type or
+          widen the filters.
+        </Empty>
+      ) : byBrand ? (
+        <div className="dot-table">
+          <div className="dot-row headings">
+            <span>Brand</span>
+            <span>Average miles</span>
+            <span>Range reported</span>
+          </div>
+          {brands.map((r) => (
+            <div
+              className="dot-row"
+              key={r.label}
+              tabIndex={0}
+              data-tip={detail(r)}
+              aria-label={detail(r)}
+            >
+              <b>{r.label}</b>
+              <div className="dot-scale">
+                <i style={{ left: (100 * r.meanRange!) / ceiling + "%" }} />
+                <span>{decimal.format(r.meanRange!)}</span>
+              </div>
+              <span>{coverage(r)}</span>
+            </div>
+          ))}
+          <div className="dot-row axis">
+            <span />
+            <div>
+              <span>0</span>
+              <span>{ceiling} mi</span>
+            </div>
+          </div>
         </div>
-        <div className="legend story-legend"><span><i className="fast-key" />{count.format(fast)} fast</span>
-          <span><i className="level2-key" />{count.format(total - fast)} standard (Level 2)</span></div>
-      </>}
-      <p className="story-note">Both speeds shown. County and network filters apply.</p>
-    </section>
-    <section className="panel chart story-section" aria-labelledby={questions[6].id}>
-      <h2 id={questions[6].id} tabIndex={-1}>Public plugs by network</h2>
-      <p className="story-answer">{leader ? <><strong>{leader.network}</strong> has {count.format(leader.ports)} public plugs across {leader.counties.size} {leader.counties.size === 1 ? "county" : "counties"} in this view.</> : "No public charging plugs match this selection."}</p>
-      {leader && <>
-        <div className="legend breakdown-legend"><span><i className="level2-key" />Standard (Level 2)</span><span><i className="fast-key" />Fast</span></div>
-        <ul className="bar-list" id="network-list">{(allNetworks ? networks : networks.slice(0, 5)).map(row => {
-          const locations = [...row.counties].sort(([a, aCount], [b, bCount]) => bCount - aCount || a.localeCompare(b));
-          const leadingCounties = locations.slice(0, 3).map(([id, plugs]) => `${names.get(id) || id} (${count.format(plugs)})`);
-          return <li key={row.network}>
-            <div className="bar-heading"><strong>{row.network}</strong><span>{count.format(row.ports)} plugs</span></div>
-            <div className="bar-track" aria-hidden="true">
-              <i className="level2-key" style={{ width: `${100 * row.level2 / leader.ports}%` }} />
-              <i className="fast-key" style={{ width: `${100 * row.fast / leader.ports}%` }} /></div>
-            <small>{count.format(row.level2)} standard · {count.format(row.fast)} fast · {count.format(row.stations)} {row.stations === 1 ? "location" : "locations"}</small>
-            <small className="network-locations">{locations.length === 1 ? "County" : "Counties with the most plugs"}: {leadingCounties.join(", ")}{locations.length > 3 && ` and ${locations.length - 3} more`}</small>
-          </li>;
-        })}</ul>
-        {networks.length > 5 && <button className="breakdown-toggle" aria-expanded={allNetworks} aria-controls="network-list" onClick={() => setAllNetworks(!allNetworks)}>
-          {allNetworks ? "Show top five networks" : `Show all ${networks.length} networks`}
-        </button>}
-      </>}
-    </section>
-  </div>;
+      ) : (
+        <LineChart samples={samples} unit="Average reported miles" dots />
+      )}
+      <p className="note">
+        Washington stopped updating ranges for fully electric vehicles. Coverage
+        varies by brand and model year.
+      </p>
+    </>
+  );
+}
+
+export function Charging({
+  view,
+  stations,
+  filters,
+  county,
+  counties,
+}: {
+  view: string;
+  stations: Station[];
+  filters: Filters;
+  county: string;
+  counties: County[];
+}) {
+  const speed = view === "Charging speed";
+  const rows = portsByNetwork(
+    stations,
+    speed ? { ...filters, level: "" } : filters,
+    county,
+  );
+  const [all, setAll] = useState(false);
+  const [network, setNetwork] = useState("");
+  const selected = rows.find((r) => r.network === network) ?? rows[0];
+  const fast = rows.reduce((n, r) => n + r.fast, 0),
+    total = rows.reduce((n, r) => n + r.ports, 0);
+  return (
+    <>
+      <h2>
+        {speed
+          ? "What share of public plugs are fast?"
+          : "Which networks operate the most plugs?"}
+      </h2>
+      <p className="subtitle">
+        {speed
+          ? "Standard and fast plugs across the selected area."
+          : "Networks ranked by public plugs. Select a network for its locations."}
+      </p>
+      {!total ? (
+        <Empty>No matching plugs. Change the county or network filter.</Empty>
+      ) : speed ? (
+        <>
+          <strong className="hero-value">
+            {decimal.format((fast / total) * 100)}%
+          </strong>
+          <div className="unit">of public plugs offer fast charging</div>
+          <div className="share-track">
+            {[
+              ["Fast", fast],
+              ["Standard", total - fast],
+            ].map(([label, n]) => (
+              <div
+                key={label}
+                className={label === "Fast" ? "fast" : "standard"}
+                role="img"
+                aria-label={
+                  label +
+                  " · " +
+                  count.format(Number(n)) +
+                  " of " +
+                  count.format(total) +
+                  " public plugs"
+                }
+                tabIndex={0}
+                data-tip={
+                  label +
+                  " · " +
+                  count.format(Number(n)) +
+                  " of " +
+                  count.format(total) +
+                  " plugs (" +
+                  decimal.format((100 * Number(n)) / total) +
+                  "%)"
+                }
+                style={{ width: (100 * Number(n)) / total + "%" }}
+              />
+            ))}
+          </div>
+          <div className="keys">
+            <span>
+              <i className="fast" />
+              Fast · {count.format(fast)}
+            </span>
+            <span>
+              <i className="standard" />
+              Standard · {count.format(total - fast)}
+            </span>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="keys">
+            <span>
+              <i className="standard" />
+              Standard
+            </span>
+            <span>
+              <i className="fast" />
+              Fast
+            </span>
+          </div>
+          <div className="rank-list">
+            {(all ? rows : rows.slice(0, 5)).map((r) => (
+              <button
+                className="rank-row"
+                aria-pressed={selected.network === r.network}
+                key={r.network}
+                onClick={() => setNetwork(r.network)}
+                data-tip={
+                  r.network +
+                  " · " +
+                  count.format(r.level2) +
+                  " standard + " +
+                  count.format(r.fast) +
+                  " fast = " +
+                  count.format(r.ports) +
+                  " plugs"
+                }
+              >
+                <span>{r.network}</span>
+                <span className="track">
+                  <i
+                    className="standard"
+                    style={{ width: (100 * r.level2) / rows[0].ports + "%" }}
+                  />
+                  <i
+                    className="fast"
+                    style={{ width: (100 * r.fast) / rows[0].ports + "%" }}
+                  />
+                </span>
+                <b>{count.format(r.ports)}</b>
+              </button>
+            ))}
+          </div>
+          {rows.length > 5 && (
+            <button className="plain" onClick={() => setAll(!all)}>
+              {all ? "Show top five" : "Show all " + rows.length + " networks"}
+            </button>
+          )}
+          <div className="detail-strip">
+            <b>{selected.network}</b>
+            <span>
+              {count.format(selected.stations)} locations across{" "}
+              {selected.counties.size}{" "}
+              {selected.counties.size === 1 ? "county" : "counties"}
+            </span>
+            <small>
+              Most plugs in{" "}
+              {Array.from(selected.counties)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 3)
+                .map(
+                  ([id, n]) =>
+                    counties.find((c) => c.id === id)?.name +
+                    " (" +
+                    count.format(n) +
+                    ")",
+                )
+                .join(", ")}
+            </small>
+          </div>
+        </>
+      )}
+    </>
+  );
 }
