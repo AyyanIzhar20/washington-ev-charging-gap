@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import Skeleton from "./chart-skeleton";
+
 import Gap from "./gap";
 import Ownership from "./ownership";
 import { RangeView, Charging } from "./breakdowns";
 import Recommendations, { type Shortlist } from "./recommendations";
-import { ChartSurface } from "./charts";
+import { Roll, TabIndicator, useDashboardMotion } from "./motion";
 import {
   defaults,
   filteredFleet,
@@ -109,6 +109,12 @@ export default function Dashboard({
     [filterOpen, setFilterOpen] = useState(false),
     [menu, setMenu] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [direction, setDirection] = useState(1);
+  useDashboardMotion(view, menu);
+  function changeTab(next: number) {
+    setDirection(next >= tabIndex ? 1 : -1);
+    startTransition(() => setTab(next));
+  }
   const toggle = useRef<HTMLButtonElement>(null),
     side = useRef<HTMLElement>(null),
     sources = useRef<HTMLDialogElement>(null);
@@ -222,9 +228,7 @@ export default function Dashboard({
       )}
       <aside id="rail" ref={side} className={"rail" + (menu ? " open" : "")}>
         <div className="brand">
-          <span>
-            {projectName}
-          </span>
+          <span>{projectName}</span>
           <button
             className="drawer-close"
             aria-label="Close navigation"
@@ -240,7 +244,7 @@ export default function Dashboard({
               aria-current={i === topicIndex ? "page" : undefined}
               onClick={() => navigate(i)}
             >
-              {item.name}
+              <Roll>{item.name}</Roll>
             </button>
           ))}
         </nav>
@@ -288,7 +292,7 @@ export default function Dashboard({
                 aria-controls="analysis"
                 aria-selected={i === tabIndex}
                 tabIndex={i === tabIndex ? 0 : -1}
-                onClick={() => startTransition(() => setTab(i))}
+                onClick={() => changeTab(i)}
                 onKeyDown={(e) => {
                   const keys: Record<string, number> = {
                     ArrowRight: (i + 1) % topic.tabs.length,
@@ -299,14 +303,15 @@ export default function Dashboard({
                   if (e.key in keys) {
                     e.preventDefault();
                     const next = keys[e.key];
-                    setTab(next);
+                    changeTab(next);
                     document.getElementById("tab-" + next)?.focus();
                   }
                 }}
               >
-                {name}
+                <Roll>{name}</Roll>
               </button>
             ))}
+            <TabIndicator active={view} />
           </div>
           {filterOpen && fields.length > 0 && (
             <div className="filter-panel">
@@ -357,62 +362,65 @@ export default function Dashboard({
             className="panel"
             aria-busy={pending}
           >
-            {pending ? (
-              <Skeleton />
-            ) : (
-              <ChartSurface key={view}>
-                {topicIndex === 0 && (
-                  <Gap
-                    view={view}
-                    rows={rows}
-                    county={county}
-                    select={setCounty}
-                    benchmark={benchmark}
-                  />
-                )}
-                {topicIndex === 1 && (
-                  <Ownership
-                    view={view}
-                    fleet={currentFleet}
-                    history={history}
-                    county={county}
-                    type={filters.type}
-                  />
-                )}
-                {topicIndex === 2 && (
-                  <Charging
-                    view={view}
-                    stations={stations}
-                    county={county}
-                    filters={filters}
-                    counties={counties}
-                  />
-                )}
-                {topicIndex === 3 && (
-                  <>
-                    <div className="segment range-switch">
-                      {Object.entries(vehicleTypes).map(([k, v]) => (
-                        <button
-                          key={k}
-                          aria-pressed={rangeType === k}
-                          onClick={() => setRangeType(k)}
-                        >
-                          {v}
-                        </button>
-                      ))}
-                    </div>
-                    <RangeView view={view} fleet={currentFleet} />
-                  </>
-                )}
-                {topicIndex === 4 && (
-                  <Recommendations
-                    view={view}
-                    counties={counties}
-                    shortlist={shortlist}
-                  />
-                )}
-              </ChartSurface>
-            )}
+            <div
+              className={
+                direction > 0
+                  ? "chart-surface slide-forward"
+                  : "chart-surface slide-back"
+              }
+              key={view}
+            >
+              {topicIndex === 0 && (
+                <Gap
+                  view={view}
+                  rows={rows}
+                  county={county}
+                  select={setCounty}
+                  benchmark={benchmark}
+                />
+              )}
+              {topicIndex === 1 && (
+                <Ownership
+                  view={view}
+                  fleet={currentFleet}
+                  history={history}
+                  county={county}
+                  type={filters.type}
+                />
+              )}
+              {topicIndex === 2 && (
+                <Charging
+                  view={view}
+                  stations={stations}
+                  county={county}
+                  filters={filters}
+                  counties={counties}
+                />
+              )}
+              {topicIndex === 3 && (
+                <>
+                  <div className="segment range-switch">
+                    {Object.entries(vehicleTypes).map(([k, v]) => (
+                      <button
+                        key={k}
+                        aria-pressed={rangeType === k}
+                        onClick={() => setRangeType(k)}
+                      >
+                        {v}
+                      </button>
+                    ))}
+                  </div>
+                  <RangeView view={view} fleet={currentFleet} />
+                </>
+              )}
+              {topicIndex === 4 && (
+                <Recommendations
+                  view={view}
+                  counties={counties}
+                  shortlist={shortlist}
+                />
+              )}
+            </div>
           </section>
           <footer>
             {topicIndex === 0 ||

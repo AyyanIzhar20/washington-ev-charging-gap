@@ -1,6 +1,6 @@
 export type Fleet = { county: string; year: number; make: string; model: string; type: string; evs: number; reported: number; meanRange: number | null };
 export type Station = { county: string; network: string; level2: number; fast: number; missing: boolean };
-export type County = { id: string; name: string; path: string };
+export type County = { id: string; name: string };
 export type History = { county: string; month: string; bev: number; phev: number };
 export type Filters = { make: string; type: string; from: string; to: string; level: string; network: string };
 export const defaults: Filters = { make: "", type: "", from: "", to: "", level: "", network: "" };

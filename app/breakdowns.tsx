@@ -1,3 +1,5 @@
+import { Heading } from "./motion";
+import { Plot } from "./plot";
 import { useState } from "react";
 import { Empty, LineChart } from "./charts";
 import {
@@ -54,17 +56,13 @@ export function RangeView({ view, fleet }: { view: string; fleet: Fleet[] }) {
         detail: g ? detail(g) : year + " · No observations",
       });
     }
-  const ceiling = Math.max(
-    50,
-    Math.ceil(Math.max(...brands.map((r) => r.meanRange!), 0) / 50) * 50,
-  );
   return (
     <>
-      <h2>
+      <Heading>
         {byBrand
           ? "How does reported range vary by brand?"
           : "How does reported range vary by model year?"}
-      </h2>
+      </Heading>
       <p className="subtitle">
         {byBrand
           ? "Five brands with the most vehicles reporting a range."
@@ -77,34 +75,28 @@ export function RangeView({ view, fleet }: { view: string; fleet: Fleet[] }) {
           widen the filters.
         </Empty>
       ) : byBrand ? (
-        <div className="dot-table">
-          <div className="dot-row headings">
-            <span>Brand</span>
-            <span>Average miles</span>
-            <span>Range reported</span>
-          </div>
-          {brands.map((r) => (
-            <div
-              className="dot-row"
-              key={r.label}
-              tabIndex={0}
-              data-tip={detail(r)}
-              aria-label={detail(r)}
-            >
-              <b>{r.label}</b>
-              <div className="dot-scale">
-                <i style={{ left: (100 * r.meanRange!) / ceiling + "%" }} />
-                <span>{decimal.format(r.meanRange!)}</span>
+        <div className="range-comparison">
+          <Plot
+            name="rangeBrand"
+            label="Average reported electric miles by brand"
+            entries={brands.map((r) => ({ detail: detail(r) }))}
+            height={260}
+            patches={[
+              {
+                x: brands.map((r) => r.meanRange),
+                y: brands.map((r) => r.label),
+                hovertext: brands.map(detail),
+              },
+            ]}
+          />
+          <div className="coverage">
+            <h3>Range reported</h3>
+            {brands.map((r) => (
+              <div key={r.label}>
+                <b>{r.label}</b>
+                <span>{coverage(r)}</span>
               </div>
-              <span>{coverage(r)}</span>
-            </div>
-          ))}
-          <div className="dot-row axis">
-            <span />
-            <div>
-              <span>0</span>
-              <span>{ceiling} mi</span>
-            </div>
+            ))}
           </div>
         </div>
       ) : (
@@ -142,13 +134,38 @@ export function Charging({
   const selected = rows.find((r) => r.network === network) ?? rows[0];
   const fast = rows.reduce((n, r) => n + r.fast, 0),
     total = rows.reduce((n, r) => n + r.ports, 0);
+  const shown = all ? rows : rows.slice(0, 5);
+  const networkDetail = (r: (typeof rows)[number]) =>
+    r.network +
+    " · " +
+    count.format(r.level2) +
+    " standard + " +
+    count.format(r.fast) +
+    " fast = " +
+    count.format(r.ports) +
+    " plugs";
+  const speeds = [
+    { name: "Standard", value: total - fast },
+    { name: "Fast", value: fast },
+  ].map((item) => ({
+    ...item,
+    detail:
+      item.name +
+      " · " +
+      count.format(item.value) +
+      " of " +
+      count.format(total) +
+      " plugs (" +
+      decimal.format(total ? (100 * item.value) / total : 0) +
+      "%)",
+  }));
   return (
     <>
-      <h2>
+      <Heading>
         {speed
           ? "What share of public plugs are fast?"
           : "Which networks operate the most plugs?"}
-      </h2>
+      </Heading>
       <p className="subtitle">
         {speed
           ? "Standard and fast plugs across the selected area."
@@ -162,38 +179,16 @@ export function Charging({
             {decimal.format((fast / total) * 100)}%
           </strong>
           <div className="unit">of public plugs offer fast charging</div>
-          <div className="share-track">
-            {[
-              ["Fast", fast],
-              ["Standard", total - fast],
-            ].map(([label, n]) => (
-              <div
-                key={label}
-                className={label === "Fast" ? "fast" : "standard"}
-                role="img"
-                aria-label={
-                  label +
-                  " · " +
-                  count.format(Number(n)) +
-                  " of " +
-                  count.format(total) +
-                  " public plugs"
-                }
-                tabIndex={0}
-                data-tip={
-                  label +
-                  " · " +
-                  count.format(Number(n)) +
-                  " of " +
-                  count.format(total) +
-                  " plugs (" +
-                  decimal.format((100 * Number(n)) / total) +
-                  "%)"
-                }
-                style={{ width: (100 * Number(n)) / total + "%" }}
-              />
-            ))}
-          </div>
+          <Plot
+            name="speed"
+            label="Standard and fast public plugs"
+            height={72}
+            entries={speeds.map((item) => ({ detail: item.detail }))}
+            patches={speeds.map((item) => ({
+              x: [item.value],
+              hovertext: [item.detail],
+            }))}
+          />
           <div className="keys">
             <span>
               <i className="fast" />
@@ -217,39 +212,21 @@ export function Charging({
               Fast
             </span>
           </div>
-          <div className="rank-list">
-            {(all ? rows : rows.slice(0, 5)).map((r) => (
-              <button
-                className="rank-row"
-                aria-pressed={selected.network === r.network}
-                key={r.network}
-                onClick={() => setNetwork(r.network)}
-                data-tip={
-                  r.network +
-                  " · " +
-                  count.format(r.level2) +
-                  " standard + " +
-                  count.format(r.fast) +
-                  " fast = " +
-                  count.format(r.ports) +
-                  " plugs"
-                }
-              >
-                <span>{r.network}</span>
-                <span className="track">
-                  <i
-                    className="standard"
-                    style={{ width: (100 * r.level2) / rows[0].ports + "%" }}
-                  />
-                  <i
-                    className="fast"
-                    style={{ width: (100 * r.fast) / rows[0].ports + "%" }}
-                  />
-                </span>
-                <b>{count.format(r.ports)}</b>
-              </button>
-            ))}
-          </div>
+          <Plot
+            name="networks"
+            label="Charging networks by public plugs"
+            height={Math.max(240, shown.length * 30 + 60)}
+            entries={shown.map((r) => ({
+              key: r.network,
+              detail: networkDetail(r),
+            }))}
+            onSelect={setNetwork}
+            patches={["level2", "fast"].map((key) => ({
+              x: shown.map((r) => (key === "fast" ? r.fast : r.level2)),
+              y: shown.map((r) => r.network),
+              hovertext: shown.map(networkDetail),
+            }))}
+          />
           {rows.length > 5 && (
             <button className="plain" onClick={() => setAll(!all)}>
               {all ? "Show top five" : "Show all " + rows.length + " networks"}

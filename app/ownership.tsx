@@ -1,3 +1,4 @@
+import { Heading } from "./motion";
 import { useState } from "react";
 import { Empty, LineChart, Ranking } from "./charts";
 import { count, decimal, readableMonth, vehicleTypes } from "./story";
@@ -34,9 +35,9 @@ export default function Ownership({
       }));
     return (
       <>
-        <h2>
+        <Heading>
           Which {group === "Brand" ? "brands" : "models"} are most common?
-        </h2>
+        </Heading>
         <p className="subtitle">Top five by current registrations</p>
         <div className="segment">
           {["Brand", "Model"].map((g) => (
@@ -99,11 +100,11 @@ export default function Ownership({
     });
   return (
     <>
-      <h2>
+      <Heading>
         {mix
           ? "What share of EVs are fully electric?"
           : "How has EV ownership changed?"}
-      </h2>
+      </Heading>
       <p className="subtitle">
         {mix
           ? "Fully electric share of monthly EV registrations"

@@ -1,6 +1,7 @@
+import { Heading } from "./motion";
 import { useState } from "react";
 import type { County } from "./metrics";
-import { project } from "./geography";
+import { AtlasMap } from "./atlas-map";
 import { count, decimal } from "./story";
 
 type Station = {
@@ -52,21 +53,6 @@ export default function Recommendations({
         No candidates met the statewide screening criteria.
       </div>
     );
-  const endpoints = [row.from, row.to];
-  const points = [
-    ...row.coordinates,
-    ...endpoints.map((s) => s.coordinates),
-  ].map(([lng, lat]) => project(lng, lat));
-  const xs = points.map((p) => p[0]),
-    ys = points.map((p) => p[1]);
-  const xmin = Math.min(...xs),
-    xmax = Math.max(...xs),
-    ymin = Math.min(...ys),
-    ymax = Math.max(...ys);
-  const span = Math.max(32, xmax - xmin + 22, (ymax - ymin + 18) * 1.6),
-    height = span / 1.6;
-  const left = (xmin + xmax - span) / 2,
-    top = (ymin + ymax - height) / 2;
   const shared = shortlist.candidates.filter(
     (c) =>
       c.countyId !== row.countyId &&
@@ -77,7 +63,7 @@ export default function Recommendations({
   if (view === "Evidence")
     return (
       <>
-        <h2>Why these five counties?</h2>
+        <Heading>Why these five counties?</Heading>
         <p className="subtitle">
           Counties with high EVs per plug or no qualifying plugs, ranked by
           measured highway gap and then fully electric registrations.
@@ -145,7 +131,7 @@ export default function Recommendations({
     );
   return (
     <>
-      <h2>Where are the gaps in highway fast charging?</h2>
+      <Heading>Where are the gaps in highway fast charging?</Heading>
       <p className="subtitle">
         Five counties for closer investigation along designated electric vehicle
         corridors.
@@ -162,77 +148,14 @@ export default function Recommendations({
       </label>
       <div className="map-layout">
         <div className="corridor">
-          <svg
-            viewBox={[left, top, span, height].join(" ")}
-            role="group"
-            aria-label={
-              row.route + " fast charging gap in " + row.county + " County"
-            }
-          >
-            {counties.map((c) => (
-              <path
-                key={c.id}
-                d={c.path}
-                fill={c.id === row.countyId ? "#bed3f2" : "#e8edf2"}
-                stroke="white"
-                strokeWidth=".45"
-              />
-            ))}
-            <polyline
-              points={points
-                .slice(0, row.coordinates.length)
-                .map((p) => p.join(","))
-                .join(" ")}
-              fill="none"
-              stroke="var(--blue)"
-              strokeWidth={span / 130}
-              role="img"
-              aria-label={
-                row.route +
-                " · " +
-                row.gapMiles +
-                " miles between listed fast charging sites"
-              }
-              tabIndex={0}
-              data-tip={
-                row.route +
-                " · " +
-                row.gapMiles +
-                " miles between listed fast charging sites"
-              }
-            />
-            {endpoints.map((s, i) => {
-              const [x, y] = project(...s.coordinates);
-              const label = s.city + ", " + s.state;
-              return (
-                <g
-                  key={s.id}
-                  tabIndex={0}
-                  data-tip={s.name + " · " + label}
-                  aria-label={s.name + " · " + label}
-                >
-                  <circle
-                    cx={x}
-                    cy={y}
-                    r={span / 85}
-                    fill="white"
-                    stroke="var(--blue)"
-                    strokeWidth={span / 220}
-                  />
-                  <text
-                    x={x}
-                    y={y + (i ? 1 : -1) * span * 0.031}
-                    textAnchor={x < left + span / 2 ? "start" : "end"}
-                    dominantBaseline={i ? "hanging" : "auto"}
-                    className="station-label"
-                    style={{ fontSize: span / 38 }}
-                  >
-                    {label}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
+          <AtlasMap
+            selected={row.countyId}
+            route={row.countyId}
+            counties={counties.map((c) => ({
+              ...c,
+              detail: c.name + " County",
+            }))}
+          />
         </div>
         <aside className="readout">
           <div className="scope">
