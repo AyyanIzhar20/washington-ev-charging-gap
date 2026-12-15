@@ -175,7 +175,7 @@ export function Charging({
         <Empty>No matching plugs. Change the county or network filter.</Empty>
       ) : speed ? (
         <>
-          <strong className="hero-value">
+          <strong className="hero-value fast-share">
             {decimal.format((fast / total) * 100)}%
           </strong>
           <div className="unit">of public plugs offer fast charging</div>

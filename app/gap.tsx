@@ -5,9 +5,10 @@ import { Plot } from "./plot";
 import { Empty } from "./charts";
 import { emptyTotals, ratio, ports, type Totals, type County } from "./metrics";
 import { decimal, count } from "./story";
+import palette from "./palette.json";
 
 type Row = County & Totals;
-const colors = ["#E7EFFB", "#BED3F2", "#88AFE3", "#4D80C8", "#234F96"];
+const colors = palette.ramp;
 const labels = ["<15", "15–<30", "30–<45", "45–<60", "60+"];
 function tip(r: Row) {
   return (
@@ -57,7 +58,7 @@ function Scatter({
           hovertext: points.map((p) => p.detail),
           marker: {
             size: rows.map((r) => (r.id === county ? 15 : 10)),
-            color: rows.map((r) => (r.id === county ? "#c65d16" : "#2458b8")),
+            color: rows.map((r) => (r.id === county ? palette.fast : palette.accent)),
             line: { color: "white", width: 1 },
           },
         },

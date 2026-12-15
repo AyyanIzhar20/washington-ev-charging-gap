@@ -1,12 +1,11 @@
 :root {
-  --canvas: #f3f5f8;
-  --surface: #fff;
-  --edge: #dce1e8;
-  --ink: #182231;
-  --muted: #556374;
-  --blue: #2458b8;
-  --orange: #c65d16;
-  --pale: #e9effb;
+  --canvas: #f1f5ed;
+  --surface: #fffefa;
+  --edge: #d7e1d2;
+  --ink: #182744;
+  --muted: #52605b;
+  --pale: #dcebdf;
+  --line: #cad8c4;
   font-family: "Satoshi", "Segoe UI", sans-serif;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
@@ -17,6 +16,30 @@
 }
 body {
   margin: 0;
+  min-height: 100dvh;
+  isolation: isolate;
+}
+body::before,
+.landscape {
+  position: fixed;
+  pointer-events: none;
+  z-index: -1;
+}
+body::before {
+  content: "";
+  inset: 0;
+  background:
+    radial-gradient(circle at 8% 8%, rgb(194 150 74 / 16%), transparent 24rem),
+    radial-gradient(circle at 92% 26%, rgb(76 121 77 / 14%), transparent 28rem),
+    linear-gradient(135deg, var(--canvas), #f8faf5 48%, #eaf1e5);
+}
+.landscape {
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max(100%, 860px);
+  height: clamp(205px, 23vw, 42vh);
+  mask-image: linear-gradient(transparent, black 40%);
 }
 button,
 input,
@@ -38,7 +61,7 @@ select:focus-visible,
 input:focus-visible,
 summary:focus-visible,
 [tabindex]:focus-visible {
-  outline: 3px solid #477bd6;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 h1,
@@ -77,8 +100,8 @@ h2 {
   top: 0;
   display: flex;
   flex-direction: column;
-  background: white;
-  border-right: 1px solid var(--edge);
+  background: linear-gradient(#f4f7f0e8 35%, #f1f5ed8c);
+  border-right: 1px solid var(--line);
   padding: 28px 14px 18px;
 }
 .brand {
@@ -122,17 +145,17 @@ h2 {
   line-height: 1.25;
   text-align: left;
   font-weight: 520;
-  color: #425267;
+  color: var(--muted);
   border-radius: 6px;
 }
 .rail nav button:hover,
 .source-btn:hover,
 .filter-btn:hover {
-  background: var(--canvas);
+  background: #e4ecdf;
 }
 .rail nav [aria-current="page"] {
   background: var(--pale);
-  color: #194a9e;
+  color: #20563a;
   font-weight: 650;
 }
 .rail-foot {
@@ -151,7 +174,7 @@ main {
 .workspace {
   max-width: 1550px;
   margin: auto;
-  padding: clamp(24px, 3.2vw, 48px) clamp(20px, 3vw, 52px);
+  padding: clamp(24px, 3.5vh, 42px) clamp(20px, 3vw, 52px) max(48px, 9vh);
 }
 .workspace-head,
 .toolbar,
@@ -171,8 +194,8 @@ main {
 .filter-btn,
 select,
 input {
-  background: white;
-  border: 1px solid #cbd3de;
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 6px;
   padding: 7px 10px;
   min-height: 38px;
@@ -192,8 +215,8 @@ select {
 .tabs {
   display: flex;
   gap: clamp(18px, 2vw, 32px);
-  border-bottom: 1px solid #d1d9e3;
-  margin: 18px 0 22px;
+  border-bottom: 1px solid var(--line);
+  margin: 12px 0 18px;
   overflow-x: auto;
 }
 .tabs button {
@@ -205,24 +228,37 @@ select {
   color: var(--muted);
 }
 .tabs button[aria-selected="true"] {
-  color: var(--blue);
-  border-bottom-color: var(--blue);
+  color: var(--accent);
+  border-bottom-color: var(--accent);
 }
 .tabs button:hover {
-  background: #eaf0f6;
+  background: #e4ecdf;
 }
 .tabs button:focus-visible {
   outline-offset: -4px;
 }
 .panel {
-  padding: clamp(20px, 2.2vw, 34px);
-  background: white;
+  position: relative;
+  padding: clamp(20px, 2.8vh, 34px) clamp(20px, 2.2vw, 34px);
+  background: var(--surface);
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgb(60 50 20 / 6%), 0 8px 24px -12px rgb(60 50 20 / 18%);
   min-width: 0;
 }
+.panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: clamp(22px, 2.2vw, 34px);
+  width: 58px;
+  height: 4px;
+  border-radius: 0 0 4px 4px;
+  background: var(--accent);
+  opacity: .65;
+}
 .subtitle {
-  margin: 8px 0 24px;
+  margin: 8px 0 20px;
   color: var(--muted);
   line-height: 1.45;
   font-size: 16px;
@@ -235,15 +271,24 @@ select {
 }
 .map-area,
 .corridor {
-  border: 1px solid #dbe3ec;
+  border: 1px solid var(--edge);
   border-radius: 8px;
   overflow: hidden;
-  background: #f2f5f8;
+  background: var(--map-canvas);
+}
+.map-area {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+}
+.map-area > * {
+  grid-column: 1 / -1;
 }
 
 .map-key {
-  background: #fff;
-  border-top: 1px solid #dde4ec;
+  background: var(--surface);
+  border-top: 1px solid var(--edge);
   padding: 11px 16px;
   font-size: 13px;
   display: flex;
@@ -273,7 +318,7 @@ select {
   border-radius: 2px;
 }
 .no-plugs {
-  background: #a9a9b5;
+  background: var(--no-ports);
 }
 .readout {
   padding: 9px 0 0 5px;
@@ -287,7 +332,7 @@ select {
   gap: 9px;
 }
 .scope i {
-  border: 2px solid var(--blue);
+  border: 2px solid var(--accent);
   width: 9px;
   height: 9px;
   border-radius: 100%;
@@ -297,7 +342,7 @@ select {
   font-size: clamp(46px, 4.5vw, 68px);
   line-height: 1;
   font-weight: 620;
-  color: var(--blue);
+  color: var(--accent);
   letter-spacing: -0.055em;
   margin-top: 20px;
 }
@@ -352,7 +397,7 @@ footer {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--edge);
   border-radius: 8px;
   padding: 16px;
@@ -378,7 +423,7 @@ label {
   border-radius: 5px;
   padding: 5px 9px;
   background: var(--pale);
-  color: #183f87;
+  color: #20563a;
 }
 .note {
   border-top: 1px solid var(--edge);
@@ -399,15 +444,18 @@ label {
   color: var(--muted);
 }
 .segment [aria-pressed="true"] {
-  color: var(--blue);
-  background: white;
-  box-shadow: 0 0 0 1px #d4dde8;
+  color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
 }
 .standard {
-  background: #749bd7;
+  background: var(--standard);
 }
 .fast {
-  background: var(--orange);
+  background: var(--fast);
+}
+.fast-share {
+  color: var(--fast);
 }
 .keys {
   margin: 10px 0;
@@ -423,12 +471,12 @@ label {
   gap: 3px;
 }
 .plain {
-  color: var(--blue);
+  color: var(--accent);
   padding: 4px 0;
   font-weight: 610;
 }
 .plain:hover {
-  color: #132948;
+  color: var(--ink);
 }
 .empty,
 .skeleton {
@@ -448,7 +496,7 @@ label {
 .skeleton i,
 .skeleton div {
   display: block;
-  background: #dce3ed;
+  background: var(--edge);
   border-radius: 5px;
   height: 12px;
   margin-bottom: 12px;
@@ -494,7 +542,7 @@ thead th {
   font-size: 13px;
   color: var(--muted);
   font-weight: 550;
-  background: #f5f7fa;
+  background: var(--canvas);
 }
 tbody th {
   font-weight: 600;
@@ -509,7 +557,7 @@ dialog p {
   margin: 12px 0;
 }
 summary {
-  color: var(--blue);
+  color: var(--accent);
   font-weight: 590;
 }
 
@@ -558,7 +606,7 @@ dialog::backdrop {
     display: flex;
     align-items: center;
     gap: 10px;
-    background: white;
+    background: var(--surface);
     border-bottom: 1px solid var(--edge);
     height: 56px;
     padding: 0 16px;
@@ -585,6 +633,7 @@ dialog::backdrop {
   }
   .rail.open {
     display: flex;
+    background: var(--canvas);
   }
   .scrim {
     display: block;
@@ -594,7 +643,7 @@ dialog::backdrop {
     z-index: 4;
   }
   .workspace {
-    padding: 22px 14px;
+    padding: 22px 14px 12svh;
   }
   .workspace-head {
     align-items: flex-start;
@@ -658,7 +707,7 @@ dialog::backdrop {
   pointer-events: none;
   font-size: 5px;
   font-weight: 630;
-  fill: #172435;
+  fill: var(--ink);
   paint-order: stroke;
   stroke: #fff;
   stroke-width: 1.4px;
@@ -734,7 +783,7 @@ button:is(:focus-visible, :hover) .roll > span + span {
   bottom: 0;
   left: 0;
   height: 3px;
-  background: var(--blue);
+  background: var(--accent);
   pointer-events: none;
   transition:
     transform 300ms var(--atlas-ease),
@@ -829,7 +878,7 @@ button:is(:focus-visible, :hover) .roll > span + span {
 }
 .plot-detail,
 .map-tip {
-  background: #182231;
+  background: var(--ink);
   color: white;
   font-size: 13px;
   line-height: 1.4;
@@ -867,7 +916,7 @@ button:is(:focus-visible, :hover) .roll > span + span {
   overflow: hidden;
   aspect-ratio: 345/225;
   touch-action: none;
-  background: #f2f5f8;
+  background: var(--map-canvas);
   cursor: grab;
 }
 .map-viewport:active {
@@ -889,7 +938,7 @@ button:is(:focus-visible, :hover) .roll > span + span {
   stroke-width: 2;
 }
 .map-targets path:is(:hover, .selected) {
-  stroke: #193758;
+  stroke: var(--ink);
 }
 .map-targets path[pointer-events="none"]:hover {
   stroke: transparent;
@@ -904,14 +953,14 @@ button:is(:focus-visible, :hover) .roll > span + span {
 }
 .map-stop circle {
   fill: white;
-  stroke: var(--blue);
+  stroke: var(--accent);
   stroke-width: 1.5;
 }
 .map-stop text {
   font:
     600 8px Satoshi,
     sans-serif;
-  fill: #182231;
+  fill: var(--ink);
   stroke: white;
   stroke-width: 1.8;
   paint-order: stroke;
@@ -928,15 +977,15 @@ button:is(:focus-visible, :hover) .roll > span + span {
   display: flex;
   justify-content: flex-end;
   gap: 4px;
-  background: #f2f5f8;
+  background: var(--map-canvas);
 }
 .map-tools button {
   min-width: 34px;
   min-height: 34px;
   padding: 3px 10px;
-  border: 1px solid #bfcbd9;
+  border: 1px solid var(--line);
   border-radius: 5px;
-  background: white;
+  background: var(--surface);
   font-weight: 600;
 }
 
@@ -981,11 +1030,34 @@ button:is(:focus-visible, :hover) .roll > span + span {
 }
 .inspected-mark,
 .inspected-mark path {
-  stroke: #172e54 !important;
+  stroke: var(--ink) !important;
   stroke-width: 2px !important;
 }
 .map-tools {
   border-top: 1px solid var(--edge);
+}
+@container (min-width: 700px) {
+  .map-area .atlas-map {
+    display: contents;
+  }
+  .map-area .map-viewport {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .map-area .map-tools {
+    grid-area: 2 / 2;
+    align-items: center;
+    background: var(--surface);
+  }
+  .map-key {
+    grid-area: 2 / 1;
+    padding-right: 0;
+  }
+}
+@container (700px <= width < 760px) {
+  .map-key > div {
+    column-gap: 8px;
+  }
 }
 
 .map-scene .shapelayer path {

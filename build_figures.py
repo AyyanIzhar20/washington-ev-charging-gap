@@ -11,9 +11,10 @@ from plotly.utils import PlotlyJSONEncoder
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 OUT = ROOT / ".atlas-build"
-BLUE, LIGHT, ORANGE = "#2458b8", "#749bd7", "#c65d16"
-RAMP = ["#E7EFFB", "#BED3F2", "#88AFE3", "#4D80C8", "#234F96"]
-NO_PORTS = "#a9a9b5"
+PALETTE = json.loads((ROOT / "app" / "palette.json").read_text(encoding="utf-8"))
+ACCENT, STANDARD, FAST = PALETTE["accent"], PALETTE["standard"], PALETTE["fast"]
+RAMP = PALETTE["ramp"]
+NO_PORTS = PALETTE["noPorts"]
 HOVER = "%{hovertext}<extra></extra>"
 
 
@@ -43,21 +44,21 @@ def polygon(feature):
 
 def figure(traces, **layout):
     fig = go.Figure(traces)
-    fig.update_layout(template="none", font=dict(family="Satoshi, Segoe UI, sans-serif", size=13, color="#34465d"),
+    fig.update_layout(template="none", font=dict(family="Satoshi, Segoe UI, sans-serif", size=13, color="#43544b"),
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", showlegend=False,
-                      margin=dict(l=8,r=15,t=14,b=12), hoverlabel=dict(bgcolor="#182231",font_color="white"),
-                      xaxis=dict(automargin=True, fixedrange=True, gridcolor="#e1e6ec", zeroline=False),
-                      yaxis=dict(automargin=True, fixedrange=True, gridcolor="#e1e6ec", zeroline=False))
+                      margin=dict(l=8,r=15,t=14,b=12), hoverlabel=dict(bgcolor="#182744",font_color="white"),
+                      xaxis=dict(automargin=True, fixedrange=True, gridcolor="#dfe7db", zeroline=False),
+                      yaxis=dict(automargin=True, fixedrange=True, gridcolor="#dfe7db", zeroline=False))
     fig.update_layout(**layout)
     return fig.to_plotly_json()
 
 
 def line(x, y, title, years=False, percent=False):
     trace = go.Scatter(x=x, y=y, mode="lines+markers" if years else "lines", connectgaps=False,
-                       line=dict(color=BLUE, width=3), marker=dict(size=6), hovertemplate=HOVER)
+                       line=dict(color=ACCENT, width=3), marker=dict(size=6), hovertemplate=HOVER)
     return figure([trace], hovermode="x", xaxis=dict(type="linear" if years else "date",
                   showspikes=True, spikemode="across", spikesnap="data", spikethickness=1,
-                  spikecolor="#697a92", tickformat="d" if years else "%b %Y", nticks=5),
+                  spikecolor="#758078", tickformat="d" if years else "%b %Y", nticks=5),
                   yaxis=dict(title=title, rangemode="tozero", range=[0,100] if percent else None))
 
 
@@ -95,7 +96,7 @@ def main():
         ys.append(math.log10(1+evs))
     base_axis = dict(visible=False, fixedrange=True,automargin=False)
     maps = figure([], shapes=shapes, margin=dict(l=0,r=0,t=0,b=0),xaxis=dict(**base_axis,range=[-8,337]),
-                  yaxis=dict(**base_axis,range=[215,-10]),plot_bgcolor="#f2f5f8")
+                  yaxis=dict(**base_axis,range=[215,-10]),plot_bgcolor=PALETTE["mapCanvas"])
     # A transparent anchor keeps Cartesian axes available even when the map has only shapes.
     maps["data"] = [go.Scatter(x=[0],y=[0],mode="markers",marker_opacity=0,hoverinfo="skip").to_plotly_json()]
     figures = {"countyMap":maps}
@@ -104,10 +105,10 @@ def main():
         pts = [project(*p) for p in c["coordinates"]]
         stops = [c["from"],c["to"]]
         ends = [project(*s["coordinates"]) for s in stops]
-        route = go.Scatter(x=[p[0] for p in pts],y=[p[1] for p in pts],mode="lines",line=dict(color=BLUE,width=3),
+        route = go.Scatter(x=[p[0] for p in pts],y=[p[1] for p in pts],mode="lines",line=dict(color=ACCENT,width=3),
                            hovertext=f'{c["route"]} · {c["gapMiles"]} miles',hovertemplate=HOVER)
         endpoints = go.Scatter(x=[p[0] for p in ends],y=[p[1] for p in ends],mode="markers+text",
-                     marker=dict(color="white",size=9,line=dict(color=BLUE,width=2)),
+                     marker=dict(color="white",size=9,line=dict(color=ACCENT,width=2)),
                      text=[s["city"] for s in stops],textposition=["top center","bottom center"],
                      hovertext=[s["name"] for s in stops],hovertemplate=HOVER)
         routes[c["countyId"]] = dict(data=[route.to_plotly_json(),endpoints.to_plotly_json()],
@@ -116,8 +117,8 @@ def main():
     axis = dict(tickvals=[math.log10(1+t) for t in ticks], ticktext=[f"{t:,}" for t in ticks],rangemode="tozero")
     ref = [i*max(xs)/70 for i in range(71)]
     figures["scatter"] = figure([go.Scatter(x=ref,y=[math.log10(1+benchmark*(10**v-1)) for v in ref],
-        mode="lines",line=dict(dash="dot",color="#788496"),hoverinfo="skip"),go.Scatter(x=xs,y=ys,
-        mode="markers",marker=dict(size=10,color=BLUE,line=dict(color="white",width=1)),hovertemplate=HOVER)],
+        mode="lines",line=dict(dash="dot",color="#758078"),hoverinfo="skip"),go.Scatter(x=xs,y=ys,
+        mode="markers",marker=dict(size=10,color=ACCENT,line=dict(color="white",width=1)),hovertemplate=HOVER)],
         xaxis=dict(**axis,title="Public plugs"),yaxis=dict(**axis,title="Registered EVs"))
     months = defaultdict(lambda:[0,0])
     for r in history:
@@ -139,9 +140,9 @@ def main():
     brandnames.sort(key=lambda k:-ranges[k][1]/ranges[k][0])
     ranks = makes.most_common(5)
     cat = dict(type="category",autorange="reversed",showgrid=False)
-    figures["ranking"] = figure([bar("EVs",[v for k,v in ranks],[k for k,v in ranks],BLUE)],yaxis=cat,xaxis_title="Registered vehicles")
+    figures["ranking"] = figure([bar("EVs",[v for k,v in ranks],[k for k,v in ranks],ACCENT)],yaxis=cat,xaxis_title="Registered vehicles")
     figures["rangeBrand"] = figure([go.Scatter(x=[ranges[k][1]/ranges[k][0] for k in brandnames],y=brandnames,
-         mode="markers",marker=dict(size=11,color=BLUE),hovertemplate=HOVER)],yaxis=cat,xaxis=dict(title="Average reported miles",rangemode="tozero"))
+         mode="markers",marker=dict(size=11,color=ACCENT),hovertemplate=HOVER)],yaxis=cat,xaxis=dict(title="Average reported miles",rangemode="tozero"))
     modelyears = list(range(min(years),max(years)+1))
     figures["rangeYear"] = line(modelyears,[years[k][1]/years[k][0] if years[k][0] else None for k in modelyears],"Average reported miles",years=True)
     nets = defaultdict(lambda:[0,0])
@@ -150,10 +151,10 @@ def main():
             nets[s["network"]][0] += s["level2"]
             nets[s["network"]][1] += s["fast"]
     names = sorted(nets,key=lambda k:-sum(nets[k]))[:5]
-    figures["networks"] = figure([bar("Standard",[nets[k][0] for k in names],names,LIGHT),
-        bar("Fast",[nets[k][1] for k in names],names,ORANGE)],barmode="stack",yaxis=cat,xaxis_title="Public plugs")
+    figures["networks"] = figure([bar("Standard",[nets[k][0] for k in names],names,STANDARD),
+        bar("Fast",[nets[k][1] for k in names],names,FAST)],barmode="stack",yaxis=cat,xaxis_title="Public plugs")
     figures["speed"] = figure([bar(label,[sum(n[i] for n in nets.values())],["Public plugs"],color)
-        for i,label,color in [(0,"Standard",LIGHT),(1,"Fast",ORANGE)]],barmode="stack",
+        for i,label,color in [(0,"Standard",STANDARD),(1,"Fast",FAST)]],barmode="stack",
         xaxis=dict(visible=False),yaxis=dict(visible=False),margin=dict(l=0,r=0,t=4,b=4))
     save("figures.json",dict(figures=figures,routes=routes,colors=RAMP,noPorts=NO_PORTS))
 

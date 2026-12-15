@@ -1,0 +1,8 @@
+{
+  "accent": "#2d6a45",
+  "standard": "#79ac94",
+  "fast": "#c65d16",
+  "ramp": ["#dceddf", "#b0d6bc", "#79b68e", "#448c60", "#1b593b"],
+  "noPorts": "#b8b3a8",
+  "mapCanvas": "#f1f5ed"
+}

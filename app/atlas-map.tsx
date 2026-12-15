@@ -58,8 +58,8 @@ export function AtlasMap({
           value = rows.get(id)?.value;
         shape.fillcolor = route
           ? selected === id
-            ? "#bed3f2"
-            : "#e5ebf1"
+            ? assets.colors[1]
+            : assets.colors[0]
           : value == null
             ? assets.noPorts
             : assets.colors[Math.min(4, Math.floor(value / 15))];
