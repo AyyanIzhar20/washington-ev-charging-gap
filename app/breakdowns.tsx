@@ -12,8 +12,16 @@ import {
 } from "./metrics";
 import { count, decimal } from "./story";
 
-export function RangeView({ view, fleet }: { view: string; fleet: Fleet[] }) {
+const focusYears = [2010, 2021] as const;
+
+export function RangeView({ view, fleet, fullyElectric }: {
+  view: string;
+  fleet: Fleet[];
+  fullyElectric: boolean;
+}) {
   const byBrand = view === "By brand";
+  const [focused, setFocused] = useState(false);
+  const canFocus = !byBrand && fullyElectric;
   const groups = reportedRange(fleet, byBrand ? "make" : "year");
   const brands = groups
     .filter((r) => r.reported > 0)
@@ -44,8 +52,8 @@ export function RangeView({ view, fleet }: { view: string; fleet: Fleet[] }) {
   const samples = [];
   if (!byBrand && years.size)
     for (
-      let year = Math.min(...years.keys());
-      year <= Math.max(...years.keys());
+      let year: number = focused ? focusYears[0] : Math.min(...years.keys());
+      year <= (focused ? focusYears[1] : Math.max(...years.keys()));
       year++
     ) {
       const g = years.get(year);
@@ -58,18 +66,38 @@ export function RangeView({ view, fleet }: { view: string; fleet: Fleet[] }) {
     }
   return (
     <>
-      <Heading>
-        {byBrand
-          ? "How does reported range vary by brand?"
-          : "How does reported range vary by model year?"}
-      </Heading>
+      <div className="range-heading">
+        <Heading>
+          {byBrand
+            ? "How does reported range vary by brand?"
+            : "How does reported range vary by model year?"}
+        </Heading>
+        {canFocus && (
+          <button
+            className="filter-btn range-focus"
+            aria-pressed={focused}
+            title={focused ? "Show all filtered years" : "Focus on model years 2010–2021"}
+            onClick={() => setFocused(!focused)}
+          >
+            <svg viewBox="0 0 24 24" className="icon" fill="none" aria-hidden="true">
+              <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            Focus
+          </button>
+        )}
+      </div>
       <p className="subtitle">
         {byBrand
           ? "Five brands with the most vehicles reporting a range."
-          : "Each point represents vehicles from one model year."}{" "}
+          : focused
+            ? "Showing model years 2010–2021."
+            : "Each point represents vehicles from one model year."}{" "}
         Averages use reported miles only.
       </p>
-      {brands.length === 0 ? (
+      {focused && !samples.some((sample) => sample.value !== null) ? (
+        <Empty>No reported ranges for 2010–2021. Turn off Focus or change the filters.</Empty>
+      ) : brands.length === 0 ? (
         <Empty>
           No vehicles here have a reported range. Try another vehicle type or
           widen the filters.
@@ -100,7 +128,7 @@ export function RangeView({ view, fleet }: { view: string; fleet: Fleet[] }) {
           </div>
         </div>
       ) : (
-        <LineChart samples={samples} unit="Average reported miles" dots />
+        <LineChart samples={samples} unit="Average reported miles" dots yearWindow={focused ? focusYears : undefined} />
       )}
       <p className="note">
         Washington stopped updating ranges for fully electric vehicles. Coverage

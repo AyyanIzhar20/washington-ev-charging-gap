@@ -134,7 +134,7 @@ export default function VehicleMix({ series, county }: { series: Month[]; county
       setPlaying(false);
       return;
     }
-    const timer = window.setTimeout(() => setSelected(index + 1), 300);
+    const timer = window.setTimeout(() => setSelected(index + 1), 150);
     return () => window.clearTimeout(timer);
   }, [index, last, playing]);
   function select(i: number) {

@@ -197,8 +197,8 @@
 .timeline input::-moz-range-thumb { width: 18px; opacity: 0; border: 0; }
 .hoverDate { bottom: 39px; }
 @media (prefers-reduced-motion: no-preference) {
-  .waffle rect { transition: fill 200ms ease; }
-  .metric strong { animation: update 180ms ease-out; }
+  .waffle rect { transition: fill 120ms ease; }
+  .metric strong { animation: update 120ms ease-out; }
   @keyframes update {
     from { opacity: .8; transform: translateY(2px); }
   }

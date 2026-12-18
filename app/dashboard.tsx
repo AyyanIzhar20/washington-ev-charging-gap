@@ -410,7 +410,7 @@ export default function Dashboard({
                       </button>
                     ))}
                   </div>
-                  <RangeView view={view} fleet={currentFleet} />
+                  <RangeView key={rangeType} view={view} fleet={currentFleet} fullyElectric={rangeType === "BEV"} />
                 </>
               )}
               {topicIndex === 4 && (

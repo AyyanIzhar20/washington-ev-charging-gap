@@ -895,6 +895,22 @@ button:is(:focus-visible, :hover) .roll > span + span {
   max-width: calc(100% - 16px);
   pointer-events: none;
 }
+.range-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.range-focus {
+  flex: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+.range-focus[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--surface);
+}
 .range-comparison {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(150px, 1fr);

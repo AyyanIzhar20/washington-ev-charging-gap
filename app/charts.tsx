@@ -18,10 +18,12 @@ export function LineChart({
   samples,
   unit,
   dots,
+  yearWindow,
 }: {
   samples: Sample[];
   unit: string;
   dots?: boolean;
+  yearWindow?: readonly [number, number];
 }) {
   const name = dots ? "rangeYear" : "history";
   return (
@@ -29,6 +31,15 @@ export function LineChart({
       name={name}
       label={unit}
       entries={samples}
+      customize={yearWindow ? ({ layout }) => {
+        layout.xaxis = {
+          ...layout.xaxis,
+          range: [yearWindow[0] - 0.3, yearWindow[1] + 0.3],
+          tickmode: "linear",
+          tick0: yearWindow[0],
+          dtick: 1,
+        };
+      } : undefined}
       patches={[
         {
           x: samples.map((s) =>
