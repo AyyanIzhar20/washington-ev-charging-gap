@@ -53,13 +53,13 @@ def figure(traces, **layout):
     return fig.to_plotly_json()
 
 
-def line(x, y, title, years=False, percent=False):
+def line(x, y, title, years=False):
     trace = go.Scatter(x=x, y=y, mode="lines+markers" if years else "lines", connectgaps=False,
                        line=dict(color=ACCENT, width=3), marker=dict(size=6), hovertemplate=HOVER)
     return figure([trace], hovermode="x", xaxis=dict(type="linear" if years else "date",
                   showspikes=True, spikemode="across", spikesnap="data", spikethickness=1,
                   spikecolor="#758078", tickformat="d" if years else "%b %Y", nticks=5),
-                  yaxis=dict(title=title, rangemode="tozero", range=[0,100] if percent else None))
+                  yaxis=dict(title=title, rangemode="tozero"))
 
 
 def bar(name, values, labels, color):
@@ -126,7 +126,6 @@ def main():
         months[r["month"]][1] += r["phev"]
     dates = sorted(months)
     figures["history"] = line(dates,[sum(months[m]) for m in dates],"Registered vehicles")
-    figures["mix"] = line(dates,[100*months[m][0]/sum(months[m]) if sum(months[m]) else None for m in dates],"Fully electric (%)",percent=True)
     makes = Counter()
     ranges = defaultdict(lambda:[0,0])
     years = defaultdict(lambda:[0,0])

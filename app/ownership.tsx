@@ -1,7 +1,8 @@
 import { Heading } from "./motion";
 import { useState } from "react";
 import { Empty, LineChart, Ranking } from "./charts";
-import { count, decimal, readableMonth, vehicleTypes } from "./story";
+import { count, readableMonth, vehicleTypes } from "./story";
+import VehicleMix from "./vehicle-mix";
 import type { Fleet, History } from "./metrics";
 
 export default function Ownership({
@@ -61,7 +62,6 @@ export default function Ownership({
       </>
     );
   }
-  const mix = view === "Vehicle mix";
   const months = new Map<string, { bev: number; phev: number }>();
   for (const r of history) {
     if (county && r.county !== county) continue;
@@ -70,53 +70,25 @@ export default function Ownership({
     m.phev += r.phev;
     months.set(r.month, m);
   }
-  const samples = [...months]
+  const series = [...months]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([month, { bev, phev }]) => {
-      const total = bev + phev;
-      const value = mix
-        ? total
-          ? (100 * bev) / total
-          : null
-        : type === "BEV"
-          ? bev
-          : type === "PHEV"
-            ? phev
-            : total;
-      const label = readableMonth(month);
-      const detail = mix
-        ? label +
-          " · " +
-          count.format(bev) +
-          " fully electric (" +
-          (total ? decimal.format((100 * bev) / total) + "%" : "—") +
-          ") · " +
-          count.format(phev) +
-          " plug-in hybrids (" +
-          (total ? decimal.format((100 * phev) / total) + "%" : "—") +
-          ")"
-        : label + " · " + count.format(value ?? 0) + " registered vehicles";
-      return { time: Date.parse(month), label, value, detail };
-    });
+    .map(([month, counts]) => ({ month, label: readableMonth(month), ...counts }));
+  if (view === "Vehicle mix") {
+    return <VehicleMix series={series} county={county} />;
+  }
+  const samples = series.map(({ month, label, bev, phev }) => {
+    const value = type === "BEV" ? bev : type === "PHEV" ? phev : bev + phev;
+    const detail = label + " · " + count.format(value) + " registered vehicles";
+    return { time: Date.parse(month), label, value, detail };
+  });
   return (
     <>
-      <Heading>
-        {mix
-          ? "What share of EVs are fully electric?"
-          : "How has EV ownership changed?"}
-      </Heading>
+      <Heading>How has EV ownership changed?</Heading>
       <p className="subtitle">
-        {mix
-          ? "Fully electric share of monthly EV registrations"
-          : (vehicleTypes[type] || "All electric vehicles") +
-            " on the register each month"}
+        {vehicleTypes[type] || "All electric vehicles"} on the register each month
       </p>
-      {samples.some((p) => p.value !== null) ? (
-        <LineChart
-          samples={samples}
-          unit={mix ? "Fully electric share" : "Registered vehicles"}
-          percent={mix}
-        />
+      {samples.length ? (
+        <LineChart samples={samples} unit="Registered vehicles" />
       ) : (
         <Empty>
           No monthly observations for this selection. Choose another county.

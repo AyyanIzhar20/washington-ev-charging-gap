@@ -239,7 +239,9 @@ select {
 }
 .panel {
   position: relative;
-  padding: clamp(20px, 2.8vh, 34px) clamp(20px, 2.2vw, 34px);
+  --panel-y: clamp(20px, 2.8vh, 34px);
+  --panel-x: clamp(20px, 2.2vw, 34px);
+  padding: var(--panel-y) var(--panel-x);
   background: var(--surface);
   border: 1px solid var(--edge);
   border-radius: 20px;
@@ -658,7 +660,8 @@ dialog::backdrop {
     font-size: 15px;
   }
   .panel {
-    padding: 17px 14px;
+    --panel-y: 17px;
+    --panel-x: 14px;
   }
   .subtitle {
     font-size: 15px;

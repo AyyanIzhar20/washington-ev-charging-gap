@@ -17,15 +17,13 @@ export type Sample = {
 export function LineChart({
   samples,
   unit,
-  percent,
   dots,
 }: {
   samples: Sample[];
   unit: string;
-  percent?: boolean;
   dots?: boolean;
 }) {
-  const name = dots ? "rangeYear" : percent ? "mix" : "history";
+  const name = dots ? "rangeYear" : "history";
   return (
     <Plot
       name={name}
