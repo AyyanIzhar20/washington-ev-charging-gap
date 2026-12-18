@@ -1,5 +1,4 @@
 import { Heading } from "./motion";
-import { useState } from "react";
 import { Empty, LineChart, Ranking } from "./charts";
 import { count, readableMonth, vehicleTypes } from "./story";
 import VehicleMix from "./vehicle-mix";
@@ -9,16 +8,19 @@ export default function Ownership({
   view,
   fleet,
   history,
+  group,
+  setGroup,
   county,
   type,
 }: {
   view: string;
   fleet: Fleet[];
   history: History[];
+  group: string;
+  setGroup: (group: string) => void;
   county: string;
   type: string;
 }) {
-  const [group, setGroup] = useState("Brand");
   if (view === "Brands & models") {
     const counts = new Map<string, number>();
     for (const r of fleet) {

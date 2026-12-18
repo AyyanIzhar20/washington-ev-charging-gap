@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import Gap from "./gap";
 import Ownership from "./ownership";
-import { RangeView, Charging } from "./breakdowns";
+import { RangeView, Charging, modelYears } from "./breakdowns";
 import Recommendations, { type Shortlist } from "./recommendations";
 import { Roll, TabIndicator, useDashboardMotion } from "./motion";
 import {
@@ -41,6 +41,8 @@ const topics = [
     tabs: ["Corridor map", "Evidence"],
   },
 ];
+const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
 const filterNames: Record<keyof Filters, string> = {
   make: "Brand",
   type: "Vehicle type",
@@ -109,6 +111,31 @@ export default function Dashboard({
     [filterOpen, setFilterOpen] = useState(false),
     [menu, setMenu] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [group, setGroup] = useState("Brand");
+  const [restored, setRestored] = useState(false);
+  useLayoutEffect(() => {
+    function restoreView() {
+      const [section, tab, option] = window.location.hash.slice(1).split("/");
+      const index = Math.max(0, topics.findIndex((item) => slug(item.name) === section));
+      const tabs = topics[index].tabs;
+      setTopic(index);
+      setTab(Math.max(0, tabs.findIndex((name) => slug(name) === tab)));
+      setRangeType(option === "phev" ? "PHEV" : "BEV");
+      setGroup(option === "model" ? "Model" : "Brand");
+      setRestored(true);
+    }
+    restoreView();
+    window.addEventListener("hashchange", restoreView);
+    return () => window.removeEventListener("hashchange", restoreView);
+  }, []);
+  useEffect(() => {
+    if (!restored) return;
+    const url = new URL(window.location.href);
+    const option = topic.name === "Electric range" ? rangeType :
+      view === "Brands & models" ? group : "";
+    url.hash = [topic.name, view, option].filter(Boolean).map(slug).join("/");
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+  }, [restored, topic, view, rangeType, group]);
   const [direction, setDirection] = useState(1);
   useDashboardMotion(view, menu);
   function changeTab(next: number) {
@@ -324,6 +351,8 @@ export default function Dashboard({
                   >
                     <option value="">All</option>
                     {choices[k]
+                      .filter((v) => view !== "By model year" || (k !== "from" && k !== "to") ||
+                        v === filters[k] || (+v >= modelYears[0] && +v <= modelYears[1]))
                       .filter((v) =>
                         k === "from"
                           ? !filters.to || +v <= +filters.to
@@ -384,6 +413,8 @@ export default function Dashboard({
                   view={view}
                   fleet={currentFleet}
                   history={history}
+                  group={group}
+                  setGroup={setGroup}
                   county={county}
                   type={filters.type}
                 />
@@ -410,7 +441,7 @@ export default function Dashboard({
                       </button>
                     ))}
                   </div>
-                  <RangeView key={rangeType} view={view} fleet={currentFleet} fullyElectric={rangeType === "BEV"} />
+                  <RangeView key={rangeType} view={view} fleet={currentFleet} />
                 </>
               )}
               {topicIndex === 4 && (
